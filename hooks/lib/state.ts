@@ -202,7 +202,7 @@ export const S = {
   herdrClients: [] as HerdrClient[],
   herdrScanFront: null as string | null,
   herdrScanAt: null as number | null,
-  // The clock time of the last client check by the poll (herdrCheckDue).
+  // The clock time the last client check by the poll started (herdrCheckDue).
   herdrCheckAt: Number.NEGATIVE_INFINITY,
   osc11Kept: null as Osc11Kept,
   osc11Tries: 0,

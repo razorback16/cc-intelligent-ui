@@ -230,9 +230,10 @@ export function herdrTickOf(stdout: string): HerdrTick {
 // Whether the poll under herdr checks the client now (`lastAt`: the last
 // check or full scan; `keyAt`: the last key in the prompt box). A session
 // nobody types in checks each HERDR_IDLE_MS only. After a change of terminal
-// the next key is typed there, so a key checks earlier.
+// the next key is typed there, so a key checks earlier. A clock set back
+// (the last check is in the future) checks at once.
 export const herdrCheckDue = (o: { now: number; lastAt: number; keyAt: number }) =>
-  o.now - o.lastAt >= (o.keyAt > o.lastAt ? HERDR_TYPED_MS : HERDR_IDLE_MS)
+  o.now < o.lastAt || o.now - o.lastAt >= (o.keyAt > o.lastAt ? HERDR_TYPED_MS : HERDR_IDLE_MS)
 
 // The light check under herdr: the clients of the last full scan with the
 // tick's tty times, and the pick among them (null: no client). Null when a

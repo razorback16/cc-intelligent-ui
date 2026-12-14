@@ -441,10 +441,11 @@ export async function setOuter($: EngineInterface) {
 // (herdrClientChanged); a read that finds none keeps the last one. The
 // clients and the app in front are kept for the light check.
 export async function readHerdrClient($: EngineInterface, was: HerdrClient | null = S.herdrClient): Promise<boolean> {
-  const got = await exec($, ['sh', '-c', HERDR_CLIENT_SH], { timeoutMs: HOST_CHECK_MS }).catch(() => null)
-  const read = got?.exitCode === 0 ? herdrClientsOf(got.stdout) : null
+  // The time it starts: a key typed while it runs is newer (herdrCheckDue).
   // A failed scan counts too, so the next one waits HERDR_SCAN_MS.
   S.herdrScanAt = await nowMs($).catch(() => Date.now())
+  const got = await exec($, ['sh', '-c', HERDR_CLIENT_SH], { timeoutMs: HOST_CHECK_MS }).catch(() => null)
+  const read = got?.exitCode === 0 ? herdrClientsOf(got.stdout) : null
   if (read) {
     S.herdrClients = read.clients
     S.herdrScanFront = read.front
@@ -801,12 +802,15 @@ export async function pollHost($: EngineInterface, modeNow = false) {
   try {
     const again = S.pollAgain
     S.pollAgain = false
-    if (herdr && !modeNow && !again && !(await osc11Due($))) {
+    if (herdr) {
       const now = await nowMs($).catch(() => Date.now())
-      if (!herdrCheckDue({ now, lastAt: Math.max(S.herdrCheckAt, S.herdrScanAt ?? Number.NEGATIVE_INFINITY), keyAt: S.keyAt })) return
+      const lastAt = Math.max(S.herdrCheckAt, S.herdrScanAt ?? Number.NEGATIVE_INFINITY)
+      if (!modeNow && !again && !(await osc11Due($)) && !herdrCheckDue({ now, lastAt, keyAt: S.keyAt })) return
+      S.herdrCheckAt = now
+      // A clock set back: the scan's time is in the future too.
+      if (now < lastAt) S.herdrScanAt = null
     }
     const moved = herdr && (await checkHerdrClient($).catch(() => false))
-    if (herdr) S.herdrCheckAt = await nowMs($).catch(() => Date.now())
     if (moved) {
       await setOuter($)
       // The answer was the terminal of before: a new client is asked again.

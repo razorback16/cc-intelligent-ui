@@ -1039,7 +1039,11 @@ export const register: Register = on => {
     if (asked.kind === 'on' || asked.kind === 'off') {
       settingsSet.add('enabled')
       S.isOff = asked.kind === 'off'
-      // Under herdr, its client is checked only while on.
+      // Under herdr, its client is checked only while on; on again, with a full scan at the next poll (it can be another client).
+      if (asked.kind === 'on') {
+        S.herdrScanAt = null
+        S.herdrCheckAt = Number.NEGATIVE_INFINITY
+      }
       watchHost($)
       await update($, isOn, () => asked.kind === 'on')
       // On: the clipboard part starts with the next picture drawn.

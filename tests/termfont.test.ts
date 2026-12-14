@@ -3,6 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { fcPatternOf, HERDR_CLIENT_SH, HERDR_TICK_SH, KITTY_MAC_FONT, PROGRAM_FONTS_PL, PROGRAM_FONTS_SH, RIO_DEFAULT_FONT, RIO_OLD_FONT } from '../hooks/register'
 import { S } from '../hooks/lib/state'
 import { HERDR_IDLE_MS, HERDR_TYPED_MS } from '../hooks/lib/settings'
+import { herdrCheckDue } from '../hooks/lib/terminal'
 
 // The terminal font that the pictures use: the one the terminal draws. A
 // font that a terminal carries in its program is copied out for Typst; a
@@ -415,6 +416,57 @@ pollTest('herdr: no check while the mod is off; /iui on starts it again', async 
   await $.command.run({ command: 'iui', args: 'on' } as any)
   from = w.ran.length
   await w.clock.advance(1000)
+  expect(checksSince(w, from)).toBe(1)
+  // Off and on again right after a check: a full scan at the next poll (the client can be another one).
+  await $.command.run({ command: 'iui', args: 'off' } as any)
+  await $.command.run({ command: 'iui', args: 'on' } as any)
+  const scanned = scansOf(w)
+  await w.clock.advance(1000)
+  expect(scansOf(w)).toBe(scanned + 1)
+})
+
+test('herdr: when a check is due', () => {
+  const lastAt = 100000
+  const none = Number.NEGATIVE_INFINITY
+  expect(herdrCheckDue({ now: lastAt + HERDR_IDLE_MS - 1, lastAt, keyAt: none })).toBe(false)
+  expect(herdrCheckDue({ now: lastAt + HERDR_IDLE_MS, lastAt, keyAt: none })).toBe(true)
+  expect(herdrCheckDue({ now: lastAt + HERDR_TYPED_MS - 1, lastAt, keyAt: lastAt + 1 })).toBe(false)
+  expect(herdrCheckDue({ now: lastAt + HERDR_TYPED_MS, lastAt, keyAt: lastAt + 1 })).toBe(true)
+  // A key before the last check does not count again.
+  expect(herdrCheckDue({ now: lastAt + HERDR_TYPED_MS, lastAt, keyAt: lastAt - 1 })).toBe(false)
+  // No check yet, and a clock set back.
+  expect(herdrCheckDue({ now: 0, lastAt: none, keyAt: none })).toBe(true)
+  expect(herdrCheckDue({ now: lastAt - 3600000, lastAt, keyAt: none })).toBe(true)
+})
+
+pollTest('herdr: a key typed while a scan runs still checks 10 s after it', async ($, on) => {
+  let hold: Promise<void> | null = null
+  let release = () => {}
+  const w = world(on, {
+    isMac: true,
+    env: HERDR_SERVER_ENV,
+    families: ['Iosevka'],
+    run: argv => {
+      const got = clientIs(() => ghosttyClient)(argv)
+      const h = hold
+      if (got && h) {
+        hold = null
+        return h.then(() => got) as any
+      }
+      return got ?? tickIs(() => null)(argv) ?? shows('font-family = Iosevka\n')(argv)
+    },
+  })
+  await details($)
+  hold = new Promise<void>(r => (release = r))
+  await w.clock.advance(HERDR_IDLE_MS)
+  // The scan is out; a key 1 s later, and its end 1 s after that.
+  await w.clock.advance(1000)
+  await typeKey($)
+  await w.clock.advance(1000)
+  release()
+  await until(() => false)
+  const from = w.ran.length
+  await w.clock.advance(HERDR_TYPED_MS - 2000)
   expect(checksSince(w, from)).toBe(1)
 })
 

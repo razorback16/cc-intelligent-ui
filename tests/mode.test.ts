@@ -242,7 +242,8 @@ test('under herdr, a missed OSC 11 answer is asked at most 3 times, then the con
   expect(await modeOf($)).toContain('mode dark (auto, from Ghostty: config background)')
   await w.clock.advance(10000)
   expect(w.probes).toBe(3)
-  await w.clock.advance(20000)
+  // Not at the timed checks either.
+  await w.clock.advance(180000)
   expect(w.probes).toBe(3)
   expect(await modeOf($)).toContain('mode dark (auto, from Ghostty: config background)')
 })
