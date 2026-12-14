@@ -78,11 +78,16 @@ export const NO_NETWORK = 'http://127.0.0.1:9'
 // how long one read may take.
 export const HOST_POLL_MS = 3000
 export const HOST_CHECK_MS = 2000
-// Under herdr: how often the light client check runs (the app in front and
-// the known clients' tty times), and the most time between two full scans
-// (the process list: new or gone clients).
+// Under herdr each client check starts processes (about 7, a full scan about
+// 40), in every session. So the timer only looks at the clock each
+// HERDR_POLL_MS (no process), and a check runs (herdrCheckDue) HERDR_IDLE_MS
+// after the last one, or HERDR_TYPED_MS after it when a key came in the
+// prompt box since. HERDR_SCAN_MS: a check this long after the last full
+// scan (the process list: new or gone clients) is a full scan.
 export const HERDR_POLL_MS = 1000
-export const HERDR_SCAN_MS = 10000
+export const HERDR_TYPED_MS = 10000
+export const HERDR_IDLE_MS = 60000
+export const HERDR_SCAN_MS = 60000
 // Under herdr the OSC 11 probe (at the start and for a new client) reads the
 // pane's tty, which Claude Code reads too: a key typed then can go to the
 // probe. So it does not run within this time of a key in the prompt box.

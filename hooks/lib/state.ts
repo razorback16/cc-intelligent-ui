@@ -202,8 +202,8 @@ export const S = {
   herdrClients: [] as HerdrClient[],
   herdrScanFront: null as string | null,
   herdrScanAt: null as number | null,
-  // Polls under herdr since the last mode read (it runs every HOST_POLL_MS).
-  hostTicks: 0,
+  // The clock time of the last client check by the poll (herdrCheckDue).
+  herdrCheckAt: Number.NEGATIVE_INFINITY,
   osc11Kept: null as Osc11Kept,
   osc11Tries: 0,
   // A font folder for Typst (TYPST_FONT_PATHS): the font a terminal carries
@@ -234,6 +234,8 @@ export const S = {
   // The clock time of the last key in the prompt box (register.tsx; OSC11_QUIET_MS).
   keyAt: Number.NEGATIVE_INFINITY,
   checking: false,
+  // A poll with `modeNow` came while one ran (pollHost).
+  pollAgain: false,
   // Linux: the tool that reads the desktop portal's colour scheme (host.ts;
   // null: not tried yet, '': none works, so GNOME's gsettings is read).
   portalTool: null as 'gdbus' | 'busctl' | '' | null,

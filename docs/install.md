@@ -57,7 +57,7 @@ if { [ "$TERM_PROGRAM" = "iTerm.app" ] || [ "$TERM_PROGRAM" = "herdr" ]; } && [ 
 - **Font:** you can attach to one herdr server from more than one terminal. The mod uses the font of the terminal of the herdr client you use:
   - On macOS, the client in the terminal app in front (the one where you typed last if that app has two or more). If the app in front has no client (for example a browser), the mod keeps the last client.
   - On Linux, the client where you typed last.
-  - The mod checks for a change every 1 s and redraws with the new font. A newly attached client in the app in front, or any new client on Linux, is found at the full check every 10 s.
+  - The mod checks for a change every 60 s, and when you type in the prompt (every 10 s at most), and redraws with the new font. A newly attached client on Linux is found at the full check, every 60 s at most while you type.
   - With no client found, the mod uses the variables of the terminal that started the herdr server (`GHOSTTY_RESOURCES_DIR`, `KITTY_PID` or `ITERM_PROFILE`).
   - `/iui details` shows the terminal and how the mod found it, for example `herdr 0.9.5 (in kitty, the client you used last)`.
 - **iTerm2 under herdr:** iTerm2 would show the rows of each picture in reverse order, so the mod stores pages and pictures upside down by rows. Selecting text in an answer still works, and `/iui details` shows `pages and pictures stored upside down by rows`. With `herdr --remote` in iTerm2, the mod cannot find the client and the rows show in the wrong order.

@@ -84,6 +84,7 @@ export function setUp($: EngineInterface): Promise<Env> {
     S.herdrClients = []
     S.herdrScanFront = null
     S.herdrScanAt = null
+    S.herdrCheckAt = Number.NEGATIVE_INFINITY
     if (S.herdrDraws && !off) await readHerdrClient($, was).catch(() => false)
     await setOuter($)
     S.isRemote = ssh

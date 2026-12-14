@@ -65,9 +65,9 @@
 ### herdr
 
 - **Large images.** herdr drops, with no message, an image over its 30 MiB transfer limit (about 22 MiB of pixels, for example 2900 × 2000). The mod makes pages shorter in herdr to fit, but a pasted image, a PDF page or a Typst drawing over the limit does not show.
-- **Background with `auto`.** The mod asks herdr for the background (OSC 11) only at the start and when you change to a different herdr client (with `herdr --remote`, only at the start). Between those times, a background change shows only if the terminal's config or the OS appearance changes too.
+- **Background with `auto`.** The mod asks herdr for the background (OSC 11) only at the start and when you change to a different herdr client (with `herdr --remote`, only at the start). Between those times, a background change shows only if the terminal's config or the OS appearance changes too, and up to 60 s later.
 - **The background question can take a key.** It reads the tty for up to 0.3 s, and Claude Code reads the same tty. A key, a dialog answer, Esc or a mouse report in that moment can go to the mod and be lost. The mod does not ask within 2 s of a key in the prompt, but it cannot see dialog keys or mouse reports. A theme other than `auto` stops the question.
-- **Which terminal gives the font.** On macOS, the herdr client in the terminal app in front (if that app has several, the one you typed in last). If the app in front is not a terminal with a client, the mod keeps the one it used before. On Linux, the client where you typed last, which is not always the one you look at. A change shows within 1 s (on Linux up to about 9 s; a newly attached client up to 10 s).
+- **Which terminal gives the font.** On macOS, the herdr client in the terminal app in front (if that app has several, the one you typed in last). If the app in front is not a terminal with a client, the mod keeps the one it used before. On Linux, the client where you typed last, which is not always the one you look at. A change shows at the next check: within 10 s after you type in the prompt, else up to 60 s later (on Linux, a newly attached client can take up to about 70 s).
 - **When the client is not found.** With `herdr --remote`, the client is on another computer, so there is no terminal font, as over ssh (set `IUI_FONT`). If the mod cannot read the processes (`ps`), it uses the variables of the terminal that started the herdr server. On Linux with several named herdr sessions, `lsof` cannot tell them apart, so the mod can pick a client of a different session.
 - **Variables on macOS** come from `ps eww`, which does not mark where a value ends. A value of a different variable that contains text such as ` TERM=` can leak part of itself into a terminal variable. Linux reads `/proc/<pid>/environ` and does not have this problem.
 
@@ -77,5 +77,5 @@ iTerm2 3.6 and 3.7 count each part of an image from the bottom, so herdr's pictu
 
 - With `herdr --remote`, the mod cannot see that the terminal is iTerm2, so rows show in the wrong order. Use Ghostty or kitty for `herdr --remote`.
 - If the mod cannot find the herdr client, it does not reverse the rows.
-- With iTerm2 and another terminal attached, only the terminal the mod follows shows the rows in order. After you change terminals, it draws again within 1 s.
+- With iTerm2 and another terminal attached, only the terminal the mod follows shows the rows in order. After you change terminals, it draws again within 10 s after you type in the prompt, else up to 60 s later.
 - Right after a change of terminal, or after you make the window narrower, an old picture can show upside down for a moment.

@@ -1,7 +1,7 @@
 // What the terminal can draw: its columns and cell size, whether the engine
 // draws pictures there, and how large a picture sent as bytes (over ssh) can be.
 import { S, type Cell } from './state'
-import { GUTTER, HERDR_SCAN_MS, IMAGE_MAX_COLUMNS, SEGMENT_ROWS, type Width } from './settings'
+import { GUTTER, HERDR_IDLE_MS, HERDR_SCAN_MS, HERDR_TYPED_MS, IMAGE_MAX_COLUMNS, SEGMENT_ROWS, type Width } from './settings'
 import { isItermIn } from './terminals'
 import type { EnvName } from './api'
 
@@ -226,6 +226,13 @@ export function herdrTickOf(stdout: string): HerdrTick {
   for (const m of stdout.matchAll(/^atime \/dev\/(\S+) ([0-9]+(?:\.[0-9]+)?)$/gm)) atimes.set(m[1]!, Number(m[2]))
   return { front, atimes }
 }
+
+// Whether the poll under herdr checks the client now (`lastAt`: the last
+// check or full scan; `keyAt`: the last key in the prompt box). A session
+// nobody types in checks each HERDR_IDLE_MS only. After a change of terminal
+// the next key is typed there, so a key checks earlier.
+export const herdrCheckDue = (o: { now: number; lastAt: number; keyAt: number }) =>
+  o.now - o.lastAt >= (o.keyAt > o.lastAt ? HERDR_TYPED_MS : HERDR_IDLE_MS)
 
 // The light check under herdr: the clients of the last full scan with the
 // tick's tty times, and the pick among them (null: no client). Null when a

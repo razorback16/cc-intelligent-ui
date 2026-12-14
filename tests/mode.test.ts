@@ -222,16 +222,16 @@ test('with the theme on auto, herdr asks OSC 11 at the start only, keeps the ans
   const w = herdrWorld(on, { answers: [WHITE], config: () => config })
   expect(await modeOf($)).toContain(HERDR_LIGHT)
   expect(w.probes).toBe(1)
-  // No timed probe: 30 s of polls (each 1 s, the mode each 3 s) ask nothing.
-  await w.clock.advance(30000)
+  // No timed probe: 5 minutes of checks (each 60 s) ask nothing.
+  await w.clock.advance(300000)
   expect(w.probes).toBe(1)
   expect(await modeOf($)).toContain(HERDR_LIGHT)
-  // Ghostty's config changes (a theme that follows the OS): it wins at the next mode read.
+  // Ghostty's config changes (a theme that follows the OS): it wins at the next check.
   config = 'background = #fafafa\n'
-  await w.clock.advance(3000)
+  await w.clock.advance(60000)
   expect(await modeOf($)).toContain('mode light (auto, from Ghostty: config background)')
   config = 'background = #1d1f21\n'
-  await w.clock.advance(3000)
+  await w.clock.advance(60000)
   expect(await modeOf($)).toContain('mode dark (auto, from Ghostty: config background)')
   expect(w.probes).toBe(1)
 })
@@ -291,13 +291,42 @@ for (const [why, o] of [
   })
 }
 
-test('under herdr, the theme set to auto later asks no OSC 11 (a dialog can be open), not even at the next polls', async ($, on) => {
+test('under herdr, the theme set to auto later asks no OSC 11 (a dialog can be open), not even at the next checks', async ($, on) => {
   const w = herdrWorld(on, { answers: [WHITE], setting: 'dark' })
   await modeOf($)
   await $.config.set({ key: 'theme', value: 'auto' } as any)
-  await w.clock.advance(9000)
+  await w.clock.advance(120000)
   expect(w.probes).toBe(0)
   expect(await modeOf($)).toContain('mode dark (auto, from Ghostty: config background)')
+})
+
+// /config during a check (its mode read may be done already): not lost until the next check in 60 s.
+test('under herdr, the theme set to auto while a check runs reads the mode again at the next poll', async ($, on) => {
+  let reads = 0
+  let hold: Promise<void> | null = null
+  let release = () => {}
+  const w = herdrWorld(on, {
+    answers: [WHITE],
+    run: argv => {
+      if (!argv.join(' ').includes('+show-config')) return undefined
+      reads++
+      const h = hold
+      hold = null
+      return h ? (h.then(() => herdrOk('background = #1d1f21\n')) as any) : undefined
+    },
+  })
+  await modeOf($)
+  hold = new Promise<void>(r => (release = r))
+  const before = reads
+  await w.clock.advance(60000)
+  expect(reads).toBe(before + 1)
+  await $.config.set({ key: 'theme', value: 'auto' } as any)
+  expect(reads).toBe(before + 1)
+  release()
+  await w.clock.advance(1000)
+  expect(reads).toBe(before + 2)
+  await w.clock.advance(5000)
+  expect(reads).toBe(before + 2)
 })
 
 // A new herdr client (another terminal in front) is asked again, once.
@@ -316,10 +345,10 @@ test('under herdr, a new client in front is asked OSC 11 again, once', async ($,
   await w.clock.advance(5000)
   expect(w.probes).toBe(1)
   front = 'net.kovidgoyal.kitty'
-  await w.clock.advance(1000)
+  await w.clock.advance(60000)
   expect(w.probes).toBe(2)
   expect(await modeOf($)).toContain(HERDR_LIGHT)
-  await w.clock.advance(9000)
+  await w.clock.advance(120000)
   expect(w.probes).toBe(2)
 })
 
