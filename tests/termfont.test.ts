@@ -2,7 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { fcPatternOf, HERDR_CLIENT_SH, HERDR_TICK_SH, KITTY_MAC_FONT, PROGRAM_FONTS_PL, PROGRAM_FONTS_SH, RIO_DEFAULT_FONT, RIO_OLD_FONT } from '../hooks/register'
 import { S } from '../hooks/lib/state'
-import { HERDR_SCAN_MS } from '../hooks/lib/settings'
+import { HERDR_IDLE_MS, HERDR_TYPED_MS } from '../hooks/lib/settings'
+import { herdrCheckDue } from '../hooks/lib/terminal'
 
 // The terminal font that the pictures use: the one the terminal draws. A
 // font that a terminal carries in its program is copied out for Typst; a
@@ -43,6 +44,8 @@ function world(on: any, o: {
   S.fontPaths = ''
   mock.store(on, o.stored)
   const clock = mock.clock(on)
+  S.keyAt = Number.NEGATIVE_INFINITY
+  on('prompt.edit', async ($: any, e: any) => ({ text: e.text + e.inputText, cursor: e.text.length + e.inputText.length }))
   mock.env(on, { HOME: '/h', ...o.env })
   const ran: string[][] = []
   const envs: (Record<string, string> | undefined)[] = []
@@ -315,7 +318,7 @@ fontTest("herdr in Ghostty: Ghostty's +show-config runs with the client's GHOSTT
   expect(seen.every(dir => dir === '/G')).toBe(true)
 })
 
-fontTest('herdr: the check each second runs no full scan; a new client (Ghostty to kitty) is seen by the full scan each 10 s: the font is read and measured again', async ($, on) => {
+fontTest('herdr: the check for a key runs no full scan; a new client (Ghostty to kitty) is seen by the full scan of the idle check: the font is read and measured again', async ($, on) => {
   let client = ghosttyClient
   const w = world(on, {
     isMac: true,
@@ -329,16 +332,20 @@ fontTest('herdr: the check each second runs no full scan; a new client (Ghostty 
   expect(first).toContain('(in Ghostty, the client you used last)')
   const measured = w.fontPaths.length
   const scanned = scansOf(w)
-  // Each second the light check (the known client's tty), no full scan; nothing is read again.
-  await w.clock.advance(3000)
-  const ticks = w.ran.filter(argv => argv[2] === HERDR_TICK_SH)
-  expect(ticks.length).toBe(3)
-  expect(ticks[0]!.slice(4)).toEqual(['Darwin', '/dev/ttys012'])
+  // A key in the prompt: one light check (the known client's tty) HERDR_TYPED_MS after the scan, no full scan; nothing is read again.
+  await w.clock.advance(1000)
+  await typeKey($)
+  await w.clock.advance(HERDR_TYPED_MS - 2000)
+  const ticks = () => w.ran.filter(argv => argv[2] === HERDR_TICK_SH)
+  expect(ticks().length).toBe(0)
+  await w.clock.advance(1000)
+  expect(ticks().length).toBe(1)
+  expect(ticks()[0]!.slice(4)).toEqual(['Darwin', '/dev/ttys012'])
   expect(scansOf(w)).toBe(scanned)
   expect(w.fontPaths.length).toBe(measured)
-  // kitty's client is new: the light check does not see it, the full scan at 10 s does.
+  // kitty's client is new: the light check does not see it, the full scan (the idle check) does.
   client = kittyClient
-  await w.clock.advance(HERDR_SCAN_MS - 4000)
+  await w.clock.advance(HERDR_IDLE_MS - 1000)
   expect(scansOf(w)).toBe(scanned)
   await w.clock.advance(1000)
   expect(scansOf(w)).toBe(scanned + 1)
@@ -350,6 +357,11 @@ fontTest('herdr: the check each second runs no full scan; a new client (Ghostty 
 
 // The herdr checks run since `from` (ran index): light checks and full scans.
 const checksSince = (w: World, from: number) => w.ran.slice(from).filter(argv => argv[2] === HERDR_TICK_SH || argv[2] === HERDR_CLIENT_SH).length
+// A key in the prompt box.
+const typeKey = async ($: any) => {
+  await $.prompt.edit({ origin: { kind: 'composer' }, text: '', cursor: 0, start: 0, end: 0, inputText: 'a' })
+  await until(() => false)
+}
 // A test that leaves the poll state as it found it.
 const pollTest = (name: string, fn: ($: any, on: any) => Promise<void>) =>
   fontTest(name, async ($, on) => {
@@ -361,47 +373,128 @@ const pollTest = (name: string, fn: ($: any, on: any) => Promise<void>) =>
     }
   })
 
-pollTest('herdr: no check each second while the mod is off; /iui on starts it again', async ($, on) => {
+// Each check starts processes, in every session: one nobody types in checks each HERDR_IDLE_MS only.
+pollTest('herdr: with no key in the prompt, one check each 60 s', async ($, on) => {
   const w = world(on, { isMac: true, env: HERDR_SERVER_ENV, families: ['Iosevka'], run: argv => clientIs(() => ghosttyClient)(argv) ?? tickIs(() => null)(argv) ?? shows('font-family = Iosevka\n')(argv) })
   await details($)
+  const from = w.ran.length
+  await w.clock.advance(HERDR_IDLE_MS - 1000)
+  // No process at all between two checks.
+  expect(w.ran.length).toBe(from)
+  await w.clock.advance(1000)
+  expect(checksSince(w, from)).toBe(1)
+  await w.clock.advance(HERDR_IDLE_MS * 4)
+  expect(checksSince(w, from)).toBe(5)
+})
+
+pollTest('herdr: while you type, one check each 10 s; the first key after a pause checks within 1 s', async ($, on) => {
+  const w = world(on, { isMac: true, env: HERDR_SERVER_ENV, families: ['Iosevka'], run: argv => clientIs(() => ghosttyClient)(argv) ?? tickIs(() => null)(argv) ?? shows('font-family = Iosevka\n')(argv) })
+  await details($)
+  await w.clock.advance(30000)
   let from = w.ran.length
-  await w.clock.advance(3000)
-  expect(checksSince(w, from)).toBe(3)
-  await $.command.run({ command: 'iui', args: 'off' } as any)
+  await typeKey($)
+  await w.clock.advance(1000)
+  expect(checksSince(w, from)).toBe(1)
   from = w.ran.length
-  await w.clock.advance(5000)
-  expect(checksSince(w, from)).toBe(0)
-  await $.command.run({ command: 'iui', args: 'on' } as any)
-  from = w.ran.length
-  await w.clock.advance(2000)
+  for (let i = 0; i < 20; i++) {
+    await typeKey($)
+    await w.clock.advance(1000)
+  }
   expect(checksSince(w, from)).toBe(2)
 })
 
-pollTest('herdr: the mod off when it starts (the stored setting): no check each second', async ($, on) => {
+pollTest('herdr: no check while the mod is off; /iui on starts it again', async ($, on) => {
+  const w = world(on, { isMac: true, env: HERDR_SERVER_ENV, families: ['Iosevka'], run: argv => clientIs(() => ghosttyClient)(argv) ?? tickIs(() => null)(argv) ?? shows('font-family = Iosevka\n')(argv) })
+  await details($)
+  let from = w.ran.length
+  await w.clock.advance(HERDR_IDLE_MS)
+  expect(checksSince(w, from)).toBe(1)
+  await $.command.run({ command: 'iui', args: 'off' } as any)
+  from = w.ran.length
+  await w.clock.advance(HERDR_IDLE_MS * 2)
+  expect(checksSince(w, from)).toBe(0)
+  await $.command.run({ command: 'iui', args: 'on' } as any)
+  from = w.ran.length
+  await w.clock.advance(1000)
+  expect(checksSince(w, from)).toBe(1)
+  // Off and on again right after a check: a full scan at the next poll (the client can be another one).
+  await $.command.run({ command: 'iui', args: 'off' } as any)
+  await $.command.run({ command: 'iui', args: 'on' } as any)
+  const scanned = scansOf(w)
+  await w.clock.advance(1000)
+  expect(scansOf(w)).toBe(scanned + 1)
+})
+
+test('herdr: when a check is due', () => {
+  const lastAt = 100000
+  const none = Number.NEGATIVE_INFINITY
+  expect(herdrCheckDue({ now: lastAt + HERDR_IDLE_MS - 1, lastAt, keyAt: none })).toBe(false)
+  expect(herdrCheckDue({ now: lastAt + HERDR_IDLE_MS, lastAt, keyAt: none })).toBe(true)
+  expect(herdrCheckDue({ now: lastAt + HERDR_TYPED_MS - 1, lastAt, keyAt: lastAt + 1 })).toBe(false)
+  expect(herdrCheckDue({ now: lastAt + HERDR_TYPED_MS, lastAt, keyAt: lastAt + 1 })).toBe(true)
+  // A key before the last check does not count again.
+  expect(herdrCheckDue({ now: lastAt + HERDR_TYPED_MS, lastAt, keyAt: lastAt - 1 })).toBe(false)
+  // No check yet, and a clock set back.
+  expect(herdrCheckDue({ now: 0, lastAt: none, keyAt: none })).toBe(true)
+  expect(herdrCheckDue({ now: lastAt - 3600000, lastAt, keyAt: none })).toBe(true)
+})
+
+pollTest('herdr: a key typed while a scan runs still checks 10 s after it', async ($, on) => {
+  let hold: Promise<void> | null = null
+  let release = () => {}
+  const w = world(on, {
+    isMac: true,
+    env: HERDR_SERVER_ENV,
+    families: ['Iosevka'],
+    run: argv => {
+      const got = clientIs(() => ghosttyClient)(argv)
+      const h = hold
+      if (got && h) {
+        hold = null
+        return h.then(() => got) as any
+      }
+      return got ?? tickIs(() => null)(argv) ?? shows('font-family = Iosevka\n')(argv)
+    },
+  })
+  await details($)
+  hold = new Promise<void>(r => (release = r))
+  await w.clock.advance(HERDR_IDLE_MS)
+  // The scan is out; a key 1 s later, and its end 1 s after that.
+  await w.clock.advance(1000)
+  await typeKey($)
+  await w.clock.advance(1000)
+  release()
+  await until(() => false)
+  const from = w.ran.length
+  await w.clock.advance(HERDR_TYPED_MS - 2000)
+  expect(checksSince(w, from)).toBe(1)
+})
+
+pollTest('herdr: the mod off when it starts (the stored setting): no check', async ($, on) => {
   const w = world(on, { isMac: true, env: HERDR_SERVER_ENV, families: ['Iosevka'], stored: { enabled: false }, run: argv => clientIs(() => ghosttyClient)(argv) ?? tickIs(() => null)(argv) ?? shows('font-family = Iosevka\n')(argv) })
   await details($)
   const from = w.ran.length
-  await w.clock.advance(5000)
+  await w.clock.advance(HERDR_IDLE_MS * 2)
   expect(checksSince(w, from)).toBe(0)
 })
 
-pollTest("herdr with pictures off (no CLAUDE_CODE_FORCE_TERMINAL_IMAGES): no check each second", async ($, on) => {
+pollTest("herdr with pictures off (no CLAUDE_CODE_FORCE_TERMINAL_IMAGES): no check", async ($, on) => {
   const { CLAUDE_CODE_FORCE_TERMINAL_IMAGES: _, ...env } = HERDR_SERVER_ENV
   const w = world(on, { isMac: true, env, families: ['Iosevka'], run: argv => clientIs(() => ghosttyClient)(argv) ?? tickIs(() => null)(argv) ?? shows('font-family = Iosevka\n')(argv) })
   on('tool.call', { tool: 'AskUserQuestion' }, async () => ({ deny: 'dismissed' }))
   await details($)
   const from = w.ran.length
-  await w.clock.advance(5000)
+  await w.clock.advance(HERDR_IDLE_MS * 2)
   expect(checksSince(w, from)).toBe(0)
 })
 
-pollTest('herdr: the end of the session stops the check each second', async ($, on) => {
+pollTest('herdr: the end of the session stops the checks', async ($, on) => {
   const w = world(on, { isMac: true, env: HERDR_SERVER_ENV, families: ['Iosevka'], run: argv => clientIs(() => ghosttyClient)(argv) ?? tickIs(() => null)(argv) ?? shows('font-family = Iosevka\n')(argv) })
   on('session.end', async ($: any, e: any) => ({ sessionId: e.sessionId }))
   await details($)
   await ($ as any).session.end({ reason: 'prompt_input_exit', sessionId: 's1' })
   const from = w.ran.length
-  await w.clock.advance(5000)
+  await w.clock.advance(HERDR_IDLE_MS * 2)
   expect(checksSince(w, from)).toBe(0)
 })
 
@@ -438,7 +531,7 @@ pollTest('herdr: a new terminal font measured while /iui theme sets another them
   // kitty's client: the full scan finds it, and its font's measure waits.
   client = kittyClient
   hold = new Promise<void>(r => (release = r))
-  await w.clock.advance(HERDR_SCAN_MS)
+  await w.clock.advance(HERDR_IDLE_MS)
   await until(() => held)
   expect(held).toBe(true)
   expect(measuresOf(w).at(-1)).toBe('Fira Code|claude-code')
@@ -478,7 +571,7 @@ pollTest('herdr: /iui theme whose measure ends after a new terminal font measure
   expect(held).toBe(true)
   // kitty's client meanwhile: its font is read and measured.
   client = kittyClient
-  await w.clock.advance(HERDR_SCAN_MS)
+  await w.clock.advance(HERDR_IDLE_MS)
   await until(() => measuresOf(w).at(-1) === 'Fira Code|vscode')
   const before = measuresOf(w).filter(m => m === 'Fira Code|vscode').length
   release()
@@ -514,7 +607,7 @@ pollTest('herdr: a new client found while the start still measures the old font:
   // kitty's client while the start measures Ghostty's font.
   client = kittyClient
   const scanned = scansOf(w)
-  await w.clock.advance(HERDR_SCAN_MS)
+  await w.clock.advance(HERDR_IDLE_MS)
   await until(() => scansOf(w) > scanned)
   release()
   await first
@@ -522,7 +615,7 @@ pollTest('herdr: a new client found while the start still measures the old font:
   expect(await details($)).toContain('terminal font Fira Code.')
 })
 
-fontTest('herdr: a terminal in front with no known client makes a full scan at the next second, and only once while it stays in front', async ($, on) => {
+fontTest('herdr: a terminal in front with no known client makes a full scan at the next check, and only once while it stays in front', async ($, on) => {
   let client = ghosttyClient
   let front: string | null = 'com.mitchellh.ghostty'
   const w = world(on, {
@@ -534,28 +627,33 @@ fontTest('herdr: a terminal in front with no known client makes a full scan at t
   })
   expect(await details($)).toContain('(in Ghostty, the terminal in front)')
   const scanned = scansOf(w)
-  // kitty comes in front with a new client: the next check scans and follows it.
+  // kitty comes in front with a new client: the check of the first key there scans and follows it.
   client = kittyClient
   front = 'net.kovidgoyal.kitty'
-  await w.clock.advance(1000)
+  const typedCheck = async () => {
+    await w.clock.advance(1000)
+    await typeKey($)
+    await w.clock.advance(HERDR_TYPED_MS - 1000)
+  }
+  await typedCheck()
   expect(scansOf(w)).toBe(scanned + 1)
   const later = await details($)
   expect(later).toContain('terminal font Fira Code.')
   expect(later).toContain('(in kitty, the terminal in front)')
-  // WezTerm in front, with no client: one scan; then the client of before stays, with no scan each second.
+  // WezTerm in front, with no client: one scan; then the client of before stays, with no scan at the next check.
   front = 'com.github.wez.wezterm'
-  await w.clock.advance(1000)
+  await typedCheck()
   expect(scansOf(w)).toBe(scanned + 2)
-  await w.clock.advance(3000)
+  await typedCheck()
   expect(scansOf(w)).toBe(scanned + 2)
   expect(await details($)).toContain('(in kitty, the terminal in front)')
 })
 
 // A detached pane (no client attached): no light check (nothing to read)
-// and no full scan each second, whatever app is in front; the full scan
+// and no full scan for a key, whatever app is in front; the full scan
 // runs each HERDR_SCAN_MS. An old scan with no `front` line is the same.
 for (const scan of ['front com.mitchellh.ghostty\n', '']) {
-  fontTest(`herdr detached (no client${scan ? '' : ', no front line'}): one full scan each 10 s, no check each second`, async ($, on) => {
+  fontTest(`herdr detached (no client${scan ? '' : ', no front line'}): one full scan each 60 s, no light check`, async ($, on) => {
     let front = 'com.mitchellh.ghostty'
     const w = world(on, {
       isMac: true,
@@ -566,11 +664,13 @@ for (const scan of ['front com.mitchellh.ghostty\n', '']) {
     await details($)
     const scanned = scansOf(w)
     const ticks = () => w.ran.filter(argv => argv[2] === HERDR_TICK_SH).length
-    await w.clock.advance(3000)
-    // Another terminal comes in front: still no scan before the 10 s one.
+    // Another terminal comes in front, with a key: still no scan before the 60 s one.
     front = 'net.kovidgoyal.kitty'
-    await w.clock.advance(HERDR_SCAN_MS - 4000)
+    await w.clock.advance(1000)
+    await typeKey($)
+    await w.clock.advance(HERDR_IDLE_MS - 2000)
     expect(scansOf(w)).toBe(scanned)
+    await typeKey($)
     await w.clock.advance(1000)
     expect(scansOf(w)).toBe(scanned + 1)
     expect(ticks()).toBe(0)
@@ -611,12 +711,12 @@ fontTest('herdr: a change of client to iTerm2 and back turns flip mode on and of
   })
   const w = world(on, { isMac: true, env: HERDR_SERVER_ENV, families: ['Iosevka'], run: argv => clientIs(() => `front ${front}\n${client}`)(argv) ?? tickIs(() => front)(argv) ?? shows('font-family = Iosevka\n')(argv) })
   expect(await details($)).not.toContain('upside down')
-  await w.clock.advance(3000)
+  await w.clock.advance(HERDR_IDLE_MS)
   const before = redraws
   // iTerm2's font is not read here (no profile), so the font stays: only flip mode changes.
   client = itermClient
   front = 'com.googlecode.iterm2'
-  await w.clock.advance(1000)
+  await w.clock.advance(HERDR_IDLE_MS)
   const flipped = await details($)
   expect(flipped).toContain("(in iTerm2, the terminal in front; pages and pictures stored upside down by rows, for iTerm2's placement bug)")
   expect(flipped).toContain('terminal font Iosevka.')
@@ -624,7 +724,7 @@ fontTest('herdr: a change of client to iTerm2 and back turns flip mode on and of
   const during = redraws
   client = ghosttyClient
   front = 'com.mitchellh.ghostty'
-  await w.clock.advance(1000)
+  await w.clock.advance(HERDR_IDLE_MS)
   expect(await details($)).not.toContain('upside down')
   expect(redraws).toBeGreaterThan(during)
 })

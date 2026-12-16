@@ -17,7 +17,7 @@ import {
 } from './terminals'
 import { firstLine } from './markdown'
 import {
-  frontKindOf, herdrClientChanged, herdrClientsOf, herdrHostOf, herdrTickOf, herdrTickPick, isCmuxIn, isFlipHere, isGhosttyHere, isGhosttyIn, isKittyIn, isRioIn, pickHerdrClient,
+  frontKindOf, herdrClientChanged, herdrCheckDue, herdrClientsOf, herdrHostOf, herdrTickOf, herdrTickPick, isCmuxIn, isFlipHere, isGhosttyHere, isGhosttyIn, isKittyIn, isRioIn, pickHerdrClient,
   ttyNameOf, type HerdrClient, type HerdrTick, type OuterName,
 } from './terminal'
 import { refont } from './frame'
@@ -257,7 +257,7 @@ printf '%s\\n' "$l" | cut -f3 | while read -r p; do
       print o }'; fi
 done
 exit 0`
-// herdr's light check, each HERDR_POLL_MS: argument 1 is the OS (uname -s),
+// herdr's light check (when: herdrCheckDue): argument 1 is the OS (uname -s),
 // the others the known clients' ttys (/dev/...). On macOS it prints `front`
 // and the bundle id of the app in front (as HERDR_CLIENT_SH), then an
 // `atime <tty> <time>` line per tty (with a fraction on macOS; none for a
@@ -441,10 +441,11 @@ export async function setOuter($: EngineInterface) {
 // (herdrClientChanged); a read that finds none keeps the last one. The
 // clients and the app in front are kept for the light check.
 export async function readHerdrClient($: EngineInterface, was: HerdrClient | null = S.herdrClient): Promise<boolean> {
-  const got = await exec($, ['sh', '-c', HERDR_CLIENT_SH], { timeoutMs: HOST_CHECK_MS }).catch(() => null)
-  const read = got?.exitCode === 0 ? herdrClientsOf(got.stdout) : null
+  // The time it starts: a key typed while it runs is newer (herdrCheckDue).
   // A failed scan counts too, so the next one waits HERDR_SCAN_MS.
   S.herdrScanAt = await nowMs($).catch(() => Date.now())
+  const got = await exec($, ['sh', '-c', HERDR_CLIENT_SH], { timeoutMs: HOST_CHECK_MS }).catch(() => null)
+  const read = got?.exitCode === 0 ? herdrClientsOf(got.stdout) : null
   if (read) {
     S.herdrClients = read.clients
     S.herdrScanFront = read.front
@@ -457,7 +458,7 @@ export async function readHerdrClient($: EngineInterface, was: HerdrClient | nul
   return changed
 }
 
-// herdr's check each HERDR_POLL_MS: the light check (HERDR_TICK_SH, then
+// herdr's client check (when: herdrCheckDue): the light check (HERDR_TICK_SH, then
 // herdrTickPick on the clients of the last scan), else the full scan
 // (readHerdrClient). True when the terminal changed.
 export async function checkHerdrClient($: EngineInterface): Promise<boolean> {
@@ -785,17 +786,30 @@ async function readLinuxScheme($: EngineInterface): Promise<LinuxScheme | null> 
 // One poll (never two at once): under herdr the client first (another
 // terminal sets the terminal values again, then the font and its metrics
 // are read again), then with auto the mode. A changed mode, font or flip
-// mode (isFlipHere: iTerm2 in or out) redraws. Under herdr the mode is read
-// each HOST_POLL_MS (every third poll), at once for another terminal, and
-// with `modeNow`. No timed OSC 11 probe: only one that osc11Due allows
-// (the start or a new client), never for `modeNow` (a dialog can be open).
+// mode (isFlipHere: iTerm2 in or out) redraws. Under herdr most polls only
+// look at the clock: the client and the mode are read when herdrCheckDue
+// says so, for an OSC 11 probe, and with `modeNow`. No timed OSC 11 probe:
+// only one that osc11Due allows (the start or a new client), never for
+// `modeNow` (a dialog can be open).
 export async function pollHost($: EngineInterface, modeNow = false) {
   const herdr = herdrPolled()
-  if (S.checking || (S.setting !== 'auto' && !herdr)) return
+  if (S.setting !== 'auto' && !herdr) return
+  // The theme was set to auto during a poll: the next one reads the mode again.
+  if (S.checking) return void (S.pollAgain ||= modeNow)
   S.checking = true
   let refonted = false
   const flipWas = isFlipHere()
   try {
+    const again = S.pollAgain
+    S.pollAgain = false
+    if (herdr) {
+      const now = await nowMs($).catch(() => Date.now())
+      const lastAt = Math.max(S.herdrCheckAt, S.herdrScanAt ?? Number.NEGATIVE_INFINITY)
+      if (!modeNow && !again && !(await osc11Due($)) && !herdrCheckDue({ now, lastAt, keyAt: S.keyAt })) return
+      S.herdrCheckAt = now
+      // A clock set back: the scan's time is in the future too.
+      if (now < lastAt) S.herdrScanAt = null
+    }
     const moved = herdr && (await checkHerdrClient($).catch(() => false))
     if (moved) {
       await setOuter($)
@@ -804,9 +818,7 @@ export async function pollHost($: EngineInterface, modeNow = false) {
       S.osc11Tries = S.setting === 'auto' ? OSC11_TRIES : 0
     }
     const ask = herdr && !modeNow && (await osc11Due($))
-    const due = !herdr || modeNow || moved || ask || ++S.hostTicks >= HOST_POLL_MS / HERDR_POLL_MS
-    if (due) S.hostTicks = 0
-    if (S.setting === 'auto' && due) S.host = (await readHostMode($, ask).catch(() => null)) ?? S.host
+    if (S.setting === 'auto') S.host = (await readHostMode($, ask).catch(() => null)) ?? S.host
     if (moved) refonted = await refont($).catch(() => false)
   } finally {
     S.checking = false
@@ -830,7 +842,7 @@ const herdrPolled = () => S.isHerdr && S.herdrDraws && !S.isOff
 
 // Polls while the setting is auto or herdr's client is checked (it can
 // change), and only then, until the session ends: each HOST_POLL_MS, while
-// herdr's client is checked each HERDR_POLL_MS.
+// herdr's client is checked each HERDR_POLL_MS (pollHost skips most).
 export function watchHost($: EngineInterface) {
   const wanted = !S.hostEnded && (S.setting === 'auto' || herdrPolled())
   const ms = herdrPolled() ? HERDR_POLL_MS : HOST_POLL_MS

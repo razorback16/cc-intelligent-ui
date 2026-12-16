@@ -101,7 +101,7 @@ Claude Code finds light or dark for `auto` by asking the terminal for its backgr
 
 Over ssh, only `IUI_MODE`, `COLORFGBG` and dark: the configs and the OS appearance there are the remote computer's.
 
-The terminal comes before the OS: a dark terminal on a light Mac is dark. The mod checks every 3 s, and after a change each mode's pictures compile once. `/iui probe` sends OSC 11 and shows the raw answers, to test whether they can reach the mod.
+The terminal comes before the OS: a dark terminal on a light Mac is dark. The mod checks every 3 s ([in herdr](#herdr) less often), and after a change each mode's pictures compile once. `/iui probe` sends OSC 11 and shows the raw answers, to test whether they can reach the mod.
 
 ### herdr
 
@@ -109,6 +109,6 @@ In herdr, `TERM_PROGRAM` is `herdr`, so it does not name the terminal around her
 
 - **Background first.** herdr answers OSC 11 with the background of the terminal in front, so in herdr this comes before the sources above. Because the question shares Claude Code's tty, the mod asks only at start and when the herdr client changes, after 2 s with no key in the prompt, 3 times at most.
 - **Which terminal.** The mod lists this user's herdr clients. On macOS it picks the one in the terminal app in front; otherwise the one whose tty was used last. It then uses that terminal's config and font.
-- **Checks.** A light check every 1 s, and a full check of the process list on a change and every 10 s, only while pictures show in herdr.
+- **Checks.** Each check starts processes, so a session in which you do not type checks only every 60 s. After a key in the prompt, it checks if the last check was 10 s ago or more. A check is light, or a full check of the process list on a change and when the last full check was 60 s ago. The mode for `auto` is read at the same checks. All this only while pictures show in herdr.
 - **iTerm2 under herdr.** herdr draws each picture row as its own kitty placement, and iTerm2 3.6 and 3.7 count the source rectangle from the bottom. So for an iTerm2 client, the mod stores pictures with the row bands in reverse order (`hooks/lib/flip.ts`).
 - **Fallback.** With no client, the mod uses the variables herdr kept from the terminal that started it, then `COLORFGBG`, then the OS appearance.

@@ -62,8 +62,8 @@ It also writes when it changes a `$.ui.copy` that has picture cells to its text.
 - **Always:** `typst`, the `perl` watcher, and short helper commands such as `perl`, `sh`, `osascript`, `defaults`, `plutil`, `fc-list` and `fc-match`.
 - **Linux clipboard:** `wl-paste`, `xclip`, `clipnotify` or `python3 -I` (GTK 3; isolated, so it loads no code from the project folder).
 - **herdr**, only while the mod is on and pictures show (from the start):
-  - **Each second**, to find the herdr client you use: `stat` of the clients' terminal devices (the time of the last key) and, on macOS, `lsappinfo` (the app in front). With no client attached, there is no check each second.
-  - **Each 10 s**, and when the check each second sees a change, a full check: `ps` (the process list), `lsof` (with more than one herdr server), and the environment of your own herdr clients (Linux: `/proc/<pid>/environ`; macOS: `ps eww`).
+  - **Each 60 s, and after a key in the prompt (each 10 s at most)**, to find the herdr client you use: `stat` of the clients' terminal devices (the time of the last key) and, on macOS, `lsappinfo` (the app in front). With no client attached, only the full check runs.
+  - **At the first of these checks 60 s after the last full check**, and when a check sees a change, a full check: `ps` (the process list), `lsof` (with more than one herdr server), and the environment of your own herdr clients (Linux: `/proc/<pid>/environ`; macOS: `ps eww`).
   - **Background colour:** with the `auto` theme, a `perl` asks herdr's pane for its background (OSC 11) at the start and when you change to a different herdr client. Not on a timer.
 
 ### Environment variables in the herdr check
