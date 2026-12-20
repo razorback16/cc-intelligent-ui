@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import { COMPILE_TIMEOUT_MS, MAX_IMAGE_ROWS, NO_NETWORK, TOUCH_FLUSH_MS, TYPST_FALLBACKS } from './settings'
 import { DEFAULT_METRICS, fauxBoldOf, S, type Cell, type FontMetrics, type Job, type LeanFonts, type Metrics, type Page, type Result } from './state'
 import { firstLine, imagePathOf, localImages, plainOf, seamsOf, splitInTwo, splitSegments } from './markdown'
-import { segmentBudget } from './terminal'
+import { HERDR_MAX_PAGE_BYTES, INLINE_MAX_SIDE, segmentBudget } from './terminal'
 import { fontFit, placeFirstLine, sizing } from './draw'
 import { DEFAULT_GRID, gridOf } from './grid'
 import { HEADERS_SH, perlFor } from './host'
@@ -626,6 +626,12 @@ async function pagesOfRun($: EngineInterface, job: Job, dir: string, tag: string
   }))
 }
 
+// Whether a compiled page exceeds an engine or transport limit and needs a split retry.
+export const pageTooBig = (page: { width: number; height: number; rows: number }, env: { herdr?: boolean; inline?: boolean }) =>
+  page.rows > MAX_IMAGE_ROWS ||
+  (!!env.herdr && page.width * page.height * 4 > HERDR_MAX_PAGE_BYTES) ||
+  (!!env.inline && page.height > INLINE_MAX_SIDE)
+
 // Compiles a job's text to its pages (kept in its key folder). `signal`
 // stops it: a run killed by it, or a retry not begun, is 'cancelled' (not a
 // result: nothing is kept).
@@ -633,7 +639,7 @@ export async function compile($: EngineInterface, job: Job, signal?: AbortSignal
   const dir = `${job.env.cache}/${job.key}`
   const kept = await cat($, `${dir}/pages.json`).catch(() => null)
   const keptResult = kept ? resultOf(kept) : null
-  if (keptResult) {
+  if (keptResult && !keptResult.pages.some(p => pageTooBig(p, job.env))) {
     touchLater($, dir)
     return keptResult
   }
@@ -674,20 +680,26 @@ export async function compile($: EngineInterface, job: Job, signal?: AbortSignal
   // A page taller than an Image can be (the row estimate was short): its
   // segment is cut in two and the whole text compiled once more. If that
   // fails, the first pages stay (drawn at most MAX_IMAGE_ROWS tall).
-  if (pages.some(p => p.rows > MAX_IMAGE_ROWS)) {
-    const cut = segments.flatMap((seg, i) => (pages![i]!.rows > MAX_IMAGE_ROWS ? splitInTwo(seg, job.columns, job.size, roomRows) : [seg]))
-    if (cut.length > segments.length) {
-      if (signal?.aborted) return 'cancelled'
-      const cutDoc = docOf(base, cut, images)
-      await write($, `${dir}/doc.json`, JSON.stringify(cutDoc))
-      const again = await runTypst($, job, cutDoc, dir, isSafe ? 'd' : 'c', isSafe, signal)
-      if (again.isCancelled) return 'cancelled'
-      const split = again.exitCode === 0 ? await pagesOfRun($, job, dir, isSafe ? 'd' : 'c', cut) : null
-      if (split) {
-        pages = split
-        segments = cut
-      } else await logDebug($, job.env.cache, `compile ${job.key}: the split retry failed:\n${again.stderr}`)
+  for (const [normTag, safeTag] of [['c', 'd'], ['e', 'f']] as const) {
+    if (!pages.some(p => pageTooBig(p, job.env))) break
+    const cut = segments.flatMap((seg, i) => (pageTooBig(pages![i]!, job.env) ? splitInTwo(seg, job.columns, job.size, roomRows) : [seg]))
+    if (cut.length <= segments.length) break
+    if (signal?.aborted) return 'cancelled'
+    const cutDoc = docOf(base, cut, images)
+    await write($, `${dir}/doc.json`, JSON.stringify(cutDoc))
+    const retryTag = isSafe ? safeTag : normTag
+    const again = await runTypst($, job, cutDoc, dir, retryTag, isSafe, signal)
+    if (again.isCancelled) return 'cancelled'
+    const split = again.exitCode === 0 ? await pagesOfRun($, job, dir, retryTag, cut) : null
+    if (split) {
+      pages = split
+      segments = cut
+    } else {
+      await logDebug($, job.env.cache, `compile ${job.key}: the split retry failed:\n${again.stderr}`)
+      break
     }
+  }
+  if (pages.some(p => p.rows > MAX_IMAGE_ROWS)) {
     pages = pages.map(p => ({ ...p, rows: Math.min(MAX_IMAGE_ROWS, p.rows) }))
   }
   // Flip mode: each page stored for herdr in iTerm2 (fa-1.png from a-1.png); a page that can not be stored fails the compile (the text shows).
