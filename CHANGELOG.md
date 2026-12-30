@@ -2,6 +2,28 @@
 
 All releases of Intelligent UI for Claude Code (`cc-intelligent-ui`). Claude Code finds a new version by the `version` in `.claude-plugin/plugin.json`. To get it, refer to [Update](docs/install.md#update).
 
+## 0.3.6 (2026-12-29)
+
+### New
+
+- **Your terminal's own colours in the `claude-code` theme.** Text, bold text, links, the quote bar and code now use the text, bold and ANSI colours of your terminal, as Claude Code does. The mod reads them from the settings of Ghostty, cmux, kitty, iTerm2 and Rio, also in herdr. With Claude Code's theme on `auto`, a change shows after about 3 s. Where the mod does not know the colours (for example over ssh), the theme's own colours stay. `/iui details` has a `Theme colours` line. Your own theme can do the same with the new `terminal` and `strong-fg` keys. Refer to [Your terminal's colours](docs/themes.md#your-terminals-colours). ([#10](https://github.com/razorback16/cc-intelligent-ui/issues/10))
+- **Markdown and HTML draw the same.** The Markdown form and the HTML form of the same thing now give the same picture. New: highlight (`==x==`), superscript and subscript (`x^2^`, `H~2~O`), underline (`++x++`, `<u>`), alerts (`> [!NOTE]`), definition lists, `:emoji:`, `<details>`, `<center>`, `align`, text colour and size, and more HTML tags. `~x~` with no spaces is now a subscript; `~two words~` and `~~x~~` are still struck through. Refer to [Markdown and HTML](docs/usage.md#markdown-and-html). ([#4](https://github.com/razorback16/cc-intelligent-ui/issues/4))
+- **`/iui editor open`.** On macOS, a click on a text or code file opens it in the default app of its type, for example your Markdown viewer for `.md`. Scripts, `html`, `xml` and `ipynb` files still open in the text editor. `auto` and `default` do not change. ([#9](https://github.com/razorback16/cc-intelligent-ui/issues/9))
+
+### Changed
+
+- **Pasted images and images that Claude reads show once.** Newer versions of Claude Code show small images of these themselves (from 2.1.353 in Ghostty and kitty, from 2.1.354 in iTerm2, herdr and Rio). The mod now leaves them to Claude Code there, and shows its own previews only where Claude Code shows none. Refer to [Claude Code's own thumbnails](docs/usage.md#claude-codes-own-thumbnails). ([#14](https://github.com/razorback16/cc-intelligent-ui/pull/14))
+- **Fewer background processes in herdr.** A session in which you do not type checks the herdr client every 60 s, not every second. After you type in the prompt, it checks every 10 s at most. If you change terminals and do not type, the font and the `auto` mode follow up to 60 s later. ([#6](https://github.com/razorback16/cc-intelligent-ui/pull/6))
+- In the `claude-code` theme, dark keywords are bright blue and light inline code is `#4c4cee`, as in Claude Code 2.1.358.
+
+### Fixed
+
+- **Slow picture select.** From 2.1.339, Claude Code runs a mod's code more slowly (with no JIT), so a selection was slow to start. The mod now prepares a page about 4 to 6 times faster. ([#14](https://github.com/razorback16/cc-intelligent-ui/pull/14))
+- **Blank gaps in herdr.** A page that was too large for herdr did not show. The mod now splits such a page. ([#7](https://github.com/razorback16/cc-intelligent-ui/issues/7))
+- **A copy of a very long paragraph or code line** (more than about 512 words) copied nothing. Now it copies the full text. ([#5](https://github.com/razorback16/cc-intelligent-ui/issues/5))
+- The text after `</details>`, `</p>`, `</div>` or `</pre>` was drawn on the same line. Now it starts a new paragraph.
+- Superscripts, subscripts and footnote numbers were too small to read with some fonts, such as Helvetica Neue.
+
 ## 0.3.5 (2026-11-03)
 
 ### New

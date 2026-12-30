@@ -4,7 +4,7 @@
 
 ## Requirements
 
-- Claude Code 2.1.298 or later (tested on 2.1.307)
+- Claude Code 2.1.298 or later (tested on 2.1.336 and 2.1.358)
 - [Typst](https://typst.app) 0.15 (tested on 0.15.1)
 - macOS (tested), or Linux with X11 or Wayland (tested on Ubuntu 24.04 with GNOME). Refer to [Linux](#linux).
 - A terminal where Claude Code can show pictures. Refer to [Terminals](#terminals).
