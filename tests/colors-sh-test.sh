@@ -61,6 +61,11 @@ doc title '# Title'
 draw title title claude-code dark "$bold"
 has title '#fafafb'
 hasnt title '#c4c4c4'
+# A table header stays in the text's colour, as in Claude Code.
+doc table '| Head | B |\n|---|---|\n| cell | 2 |'
+draw table table claude-code dark "$bold"
+has table '#c4c4c4'
+hasnt table '#fafafb'
 # A colour that is not known keeps the theme's.
 draw some code claude-code dark '{"foreground":"#c4c4c4"}'
 has some '#c4c4c4 #3b8eea #cd3131'

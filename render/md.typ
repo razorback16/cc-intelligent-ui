@@ -555,7 +555,7 @@
 // Live ```typst drawings (the only scale here) keep the "rules" look.
 #show scale: set table(inset: rules-inset, stroke: rules-stroke)
 #show table.cell.where(y: 0): set text(weight: E.table.header-weight)
-#show table.cell.where(y: 0): it => if weight-of(E.table.header-weight) >= 600 { bold-fill(faux(it)) } else { it }
+#show table.cell.where(y: 0): it => if weight-of(E.table.header-weight) >= 600 { faux(it) } else { it }
 #show table: set par(leading: 0.38em)
 
 // ---------- footnotes ----------

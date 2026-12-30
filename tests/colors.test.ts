@@ -57,6 +57,20 @@ test("iTerm2's colours: the profile's, its bold colour when it is used, the set 
   expect(itermColorsOf('not json', 'P', 'G', null)).toEqual({})
 })
 
+test("iTerm2's colours in Display P3 or macOS's calibrated RGB become sRGB, as macOS converts them", () => {
+  const of = (rgb: [number, number, number], space?: string) => {
+    const { 'Color Space': _, ...plain } = color(...rgb)
+    return itermColorsOf(JSON.stringify([{ Name: 'P', Guid: 'G', 'Foreground Color': space ? { ...plain, 'Color Space': space } : plain }]), 'P', 'G', null).foreground
+  }
+  // The values of NSColor on macOS 27, each at most 1 of 255 away (rounding).
+  const near = (hex: string | undefined, want: number[]) => want.every((v, i) => Math.abs(Number.parseInt(hex!.slice(1 + i * 2, 3 + i * 2), 16) - v) <= 1)
+  const p3: [[number, number, number], number[]][] = [[[1, 0, 0], [255, 0, 0]], [[0.5, 0.5, 0.5], [128, 128, 128]], [[0.38, 0.76, 0.16], [44, 197, 0]], [[0.2, 0.4, 0.9], [26, 104, 238]], [[0.06, 0.09, 0.13], [13, 23, 34]]]
+  for (const [rgb, want] of p3) expect(near(of(rgb, 'P3'), want)).toBe(true)
+  const old: [[number, number, number], number[]][] = [[[1, 0, 0], [255, 38, 0]], [[0, 1, 0], [0, 249, 0]], [[0, 0, 1], [4, 51, 255]], [[0.77, 0.77, 0.77], [207, 207, 207]], [[0.38, 0.76, 0.16], [112, 201, 53]], [[0.06, 0.09, 0.13], [18, 31, 44]]]
+  for (const [rgb, want] of old) expect(near(of(rgb), want)).toBe(true)
+  expect(of([0.5, 0.5, 0.5], 'Calibrated')).toBe('#929292')
+})
+
 // ---- kitty and Rio ---------------------------------------------------------------
 
 test("kitty's colours: kitty.conf's over its defaults; an auto theme file replaces them all; a colour name is left out", () => {
@@ -79,7 +93,7 @@ test("Rio's colours: [colors], or the theme's file, over its defaults; light-blu
 
 const ok = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
 // Ghostty (or `env`) with Claude Code's theme `setting` and Ghostty's config; `osc11`: herdr's answer.
-function world(on: any, o: { setting: string; config: () => string; env?: Record<string, string>; stored?: Record<string, unknown>; osc11?: string }) {
+function world(on: any, o: { setting: string; config: () => string; env?: Record<string, string>; stored?: Record<string, unknown>; osc11?: string; files?: Record<string, string> }) {
   mock.store(on, o.stored)
   const clock = mock.clock(on)
   mock.env(on, { HOME: '/h', TERM_PROGRAM: 'ghostty', TERM: 'xterm-ghostty', ...o.env })
@@ -90,7 +104,8 @@ function world(on: any, o: { setting: string; config: () => string; env?: Record
   on('fs.list', async ($: any, e: any, next: any) =>
     e.path.endsWith('/render/themes') ? { value: ['claude-code', 'vscode'].map(name => ({ name, kind: 'dir', size: 0, mtimeMs: 0, isLink: false })) } : next(e))
   on('fs.read', async ($: any, e: any, next: any) =>
-    e.path.endsWith('/claude-code/theme.json') ? { value: '{"terminal":{"dark":{"fg":"foreground"}}}' } : e.path.endsWith('/vscode/theme.json') ? { value: '{}' } : next(e))
+    e.path.endsWith('/claude-code/theme.json') ? { value: '{"terminal":{"dark":{"fg":"foreground"}}}' } : e.path.endsWith('/vscode/theme.json') ? { value: '{}' }
+      : o.files && e.path in o.files ? { value: o.files[e.path] } : o.files && !e.path.includes('/render/') ? { deny: 'no such file' } as any : next(e))
   const w = { clock, reads: 0 }
   on('process.run', async ($: any, e: any, next: any) => {
     const cmd: string = e.argv.join(' ')
@@ -128,6 +143,14 @@ test("with a fixed theme, the colours are read once, with no poll; again when th
   await $.config.set({ key: 'theme', value: 'light' } as any)
   await w.clock.advance(0)
   expect(await colorsLine($)).toBe("Theme colours: your terminal's (text #aabbcc)")
+})
+
+test("cmux's adaptive default theme: the colours of the theme file that cmux carries", async ($, on) => {
+  world(on, {
+    setting: 'auto', config: () => 'font-size = 13\n', env: { CMUX_WORKSPACE_ID: 'w', CMUX_SURFACE_ID: 's', CMUX_SOCKET_PATH: '/s', GHOSTTY_RESOURCES_DIR: '/cmux/ghostty' },
+    files: { '/cmux/ghostty/themes/Apple System Colors Light': 'palette = 4=#0869cb\nbackground = #feffff\nforeground = #010101\n' },
+  })
+  expect(await colorsLine($)).toBe("Theme colours: your terminal's (text #010101)")
 })
 
 test('over ssh, and in a terminal whose settings are not read, the theme keeps its own colours', async ($, on) => {

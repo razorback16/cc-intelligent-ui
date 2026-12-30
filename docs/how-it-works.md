@@ -105,7 +105,7 @@ The terminal comes before the OS: a dark terminal on a light Mac is dark. The mo
 
 ### How the terminal's colours are read
 
-A theme with a `terminal` part (`claude-code`) takes the text colour, the background and the 16 ANSI colours from sources 1 to 4 above, with the same rules for light and dark. A colour that is not set there is the terminal's own default. A colour that the mod does not understand (a colour name in kitty) keeps the theme's value.
+A theme with a `terminal` part (`claude-code`) takes the text colour, the background and the 16 ANSI colours from sources 1 to 4 above, with the same rules for light and dark. A colour that is not set there is the terminal's own default. For cmux's adaptive default theme, the mod reads the theme file that cmux carries. iTerm2 colours in Display P3 or macOS's calibrated RGB are converted to sRGB. A colour that the mod does not understand (a colour name in kitty) keeps the theme's value.
 
 - **With `auto`,** the mod reads them with the background, so a change shows after about 3 s. With a fixed Claude Code theme (`dark`, `light`, …), it reads them at the start, when you change the theme (`/theme` or `/iui theme`), and when the herdr client changes. For another change, run `/iui theme`.
 - **In herdr,** the colours are not used when the terminal in front has a light background and the settings that were read a dark one, or the reverse.

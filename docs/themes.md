@@ -17,7 +17,7 @@ Each theme has a dark and a light part. The mod uses the one that matches Claude
 Claude Code draws text in your terminal's text colour, and links and code in its ANSI colours. The `claude-code` theme does the same. The mod reads the colours from your terminal's settings: Ghostty, cmux, kitty, iTerm2 and Rio, also in herdr. Refer to [How the terminal's colours are read](how-it-works.md#how-the-terminals-colours-are-read).
 
 - **Bold text:** when your terminal has a colour for bold text (iTerm2's **Bold** colour, or a colour in Ghostty's `bold-color`), bold text in the body colour uses it.
-- **When the colours are not known** (over ssh, or cmux with its adaptive default theme), the theme uses white or black text and the ANSI colours of VS Code's terminal.
+- **When the colours are not known** (for example over ssh), the theme uses white or black text and the ANSI colours of VS Code's terminal.
 - **To check:** `/iui details` has a `Theme colours` line, with the text colour that the mod read.
 
 ## Choose a theme

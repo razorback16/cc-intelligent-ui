@@ -11,7 +11,7 @@ import { keptOsc11, luminanceOf, OSC11_TRIES, modeOfColorFgBg, modeOfVar, modeOf
 import {
   cmuxAppearanceOf, cmuxConfigOf, cmuxGhosttyConfigPath, cmuxSettingsOf, familyOfFc, GHOSTTY_DEFAULT_FONT, ghosttyBackgroundOf, ghosttyFontsOf, ghosttyHasColors,
   ghosttyThemePaths, ghosttyThemesOf,
-  ghosttyColorsOf, ghosttyValueOf, hexColorOf, itermAppearanceOf, itermColorsOf, itermFontOf, itermModeOf, jsoncOf, kittyAutoFileOf, kittyBackgroundOf, kittyColorsOf,
+  CMUX_DEFAULT_THEMES, ghosttyColorsOf, ghosttyValueOf, hexColorOf, itermAppearanceOf, itermColorsOf, itermFontOf, itermModeOf, jsoncOf, kittyAutoFileOf, kittyBackgroundOf, kittyColorsOf,
   kittyConfigDirsOf, kittyEntriesOf, kittyFontOf, kittySchemeOfGnome, kittyValueOf, KITTY_MAC_FONT, parseFontSpec, rioBackgroundOf,
   rioColorsOf, rioConfigDirOf, RIO_DEFAULT_FONT, RIO_OLD_FONT, rioFontOf, rioForcedOf, rioThemeNamesOf, rioThemePath, tomlStringsOf, type CmuxAppearance, type KittyEntries,
 } from './terminals'
@@ -643,19 +643,11 @@ async function readGhosttyMode($: EngineInterface): Promise<HostMode | null> {
   let appearance: IuiTheme | null = null
   if (pair) {
     appearance = S.isCmux ? ((await readCmuxAppearance($).catch(() => null))?.mode ?? null) : ((await readOsMode($).catch(() => null))?.mode ?? null)
-    const where = {
-      xdgConfig: (await getenv($, 'XDG_CONFIG_HOME')) || undefined,
-      home,
-      resources: (await outerEnv($, 'GHOSTTY_RESOURCES_DIR')) || undefined,
-    }
     for (const mode of MODES) {
-      for (const path of ghosttyThemePaths(pair[mode], where)) {
-        const text = await cat($, path).catch(() => null)
-        if (typeof text !== 'string') continue
-        themeBg[mode] = ghosttyValueOf(text, 'background')
-        themeText[mode] = text
-        break
-      }
+      const text = await readGhosttyTheme($, pair[mode], home)
+      if (text === null) continue
+      themeBg[mode] = ghosttyValueOf(text, 'background')
+      themeText[mode] = text
     }
   }
   const bg = hexColorOf(ghosttyBackgroundOf(config, appearance, themeBg) ?? '')
@@ -663,6 +655,20 @@ async function readGhosttyMode($: EngineInterface): Promise<HostMode | null> {
   const shown = ghosttyValueOf(config, 'background')
   const detail = `${pair && appearance ? `theme ${pair[appearance]}` : !shown ? 'default' : 'config'} background`
   return { mode: modeOfLuminance(luminanceOf(bg)), source: ghosttyValueOf(own, 'theme') ? 'cmux' : 'Ghostty', detail, colors: ghosttyColorsOf(config, appearance, themeText) }
+}
+
+// The text of a Ghostty theme's file, by its name, or null.
+async function readGhosttyTheme($: EngineInterface, name: string, home: string): Promise<string | null> {
+  const where = {
+    xdgConfig: (await getenv($, 'XDG_CONFIG_HOME')) || undefined,
+    home,
+    resources: (await outerEnv($, 'GHOSTTY_RESOURCES_DIR')) || undefined,
+  }
+  for (const path of ghosttyThemePaths(name, where)) {
+    const text = await readText($, path)
+    if (text !== null) return text
+  }
+  return null
 }
 
 // cmux with no colours in the Ghostty config: its adaptive default theme
@@ -673,7 +679,9 @@ async function readCmuxMode($: EngineInterface): Promise<HostMode | null> {
   const settings = cmuxSettingsOf(jsoncOf((await readText($, `${home}/.config/cmux/cmux.json`)) ?? ''))
   if (settings.adaptive === false) return null
   const seen = await readCmuxAppearance($, settings.appearance)
-  return seen ? { mode: seen.mode, source: 'cmux', detail: `adaptive default theme, appearance ${seen.appearance}`, colors: {} } : null
+  if (!seen) return null
+  const theme = await readGhosttyTheme($, CMUX_DEFAULT_THEMES[seen.mode], home)
+  return { mode: seen.mode, source: 'cmux', detail: `adaptive default theme, appearance ${seen.appearance}`, colors: theme === null ? {} : ghosttyColorsOf(theme, null, {}) }
 }
 
 // cmux's appearance (cmux.json's, else the one saved in Settings) and the

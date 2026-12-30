@@ -54,12 +54,29 @@ export function itermAppearanceOf(stdout: string): IuiTheme | null {
   return null
 }
 
-// An iTerm2 colour ({ "Red Component": 0..1, … }), or null.
+// To linear sRGB from the other colour spaces of an iTerm2 colour: Display
+// P3, and macOS's calibrated RGB ("Calibrated", or no "Color Space": older
+// profiles). From the ICC profiles of macOS 27.
+const P3_TO_SRGB = [[1.22494, -0.22494, 0], [-0.04206, 1.04206, 0], [-0.01964, -0.07864, 1.09828]]
+const CALIBRATED_TO_SRGB = [[1.0253, -0.0266, 0.0013], [0.0194, 0.948, 0.0326], [-0.0018, -0.0014, 1.0032]]
+const CALIBRATED_GAMMA = 1.80078125
+const srgbToLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+const linearToSrgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
+function toSrgb(rgb: readonly number[], space: unknown): number[] {
+  if (space === 'sRGB') return [...rgb]
+  const isP3 = space === 'P3'
+  const linear = rgb.map(v => (isP3 ? srgbToLinear(v) : Math.max(0, v) ** CALIBRATED_GAMMA))
+  return (isP3 ? P3_TO_SRGB : CALIBRATED_TO_SRGB).map(row => linearToSrgb(Math.min(1, Math.max(0, row.reduce((sum, k, i) => sum + k * linear[i]!, 0)))))
+}
+
+// An iTerm2 colour ({ "Red Component": 0..1, …, "Color Space" }) in sRGB, or null.
 function itermColorOf(value: unknown): Rgb | null {
   if (!value || typeof value !== 'object') return null
   const c = value as Record<string, unknown>
   const [r, g, b] = [c['Red Component'], c['Green Component'], c['Blue Component']]
-  return typeof r === 'number' && typeof g === 'number' && typeof b === 'number' ? { r, g, b } : null
+  if (typeof r !== 'number' || typeof g !== 'number' || typeof b !== 'number') return null
+  const [sr, sg, sb] = toSrgb([r, g, b], c['Color Space'])
+  return { r: sr!, g: sg!, b: sb! }
 }
 
 // The mode of the iTerm2 profile's background: the profile named as
@@ -181,6 +198,9 @@ export function ghosttyThemePaths(name: string, o: { xdgConfig?: string; home: s
     `/usr/local/share/ghostty/themes/${name}`,
   ]
 }
+
+// The themes of cmux's adaptive default (0.65), which it carries.
+export const CMUX_DEFAULT_THEMES = { light: 'Apple System Colors Light', dark: 'Apple System Colors' } as const
 
 // The background Ghostty draws, from `ghostty +show-config` (which prints the
 // values that differ from the defaults, a single theme's colours merged in).
