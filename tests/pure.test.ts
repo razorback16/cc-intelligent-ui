@@ -599,6 +599,7 @@ test('Claude is told about typst blocks', () => {
   expect(TYPST_PROMPT.includes('```typst')).toBe(true)
   expect(TYPST_PROMPT.includes('#import "@preview/cetz:0.5.2"')).toBe(true)
   expect(TYPST_PROMPT.includes('#import "@preview/fletcher:0.5.8" as fletcher: diagram, node, edge')).toBe(true)
+  expect(TYPST_PROMPT.includes('alerts (`> [!NOTE]`), ==highlight==')).toBe(true)
   expect(TYPST_PROMPT.includes('LaTeX math (`$…$` inline, `$$…$$` for display)')).toBe(true)
   expect(TYPST_PROMPT.includes('Make your answers visual where a picture explains more than words')).toBe(true)
   expect(TYPST_PROMPT.includes('Each typst block compiles alone')).toBe(true)
@@ -883,6 +884,10 @@ test('a ~~~ fence is a block; a closing mark needs the same char, as many marks,
   const open = ['````md', '```', 'x', '```js', '````'].join('\n')
   expect(blocksOf(`${open}\n\nAfter`).map(b => b.lines.length)).toEqual([5, 1])
   expect(blocksOf('~~~\n```\n~~~').length).toBe(1)
+  // A <pre> keeps its blank lines; one with no end does not take the rest.
+  expect(blocksOf('<pre>\na\n\n```\nb</pre>\n\nAfter').map(b => b.lines.length)).toEqual([5, 1])
+  expect(blocksOf('<pre>a</pre>\n\nb').length).toBe(2)
+  expect(blocksOf('<pre>\na\n\nb').length).toBe(2)
 })
 
 test('a fence that never closes runs to the end of the text', () => {

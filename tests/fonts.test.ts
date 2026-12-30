@@ -191,6 +191,7 @@ test('only plain text uses the lean set', () => {
     'Run `echo $PATH` now.',
     'Run ``a ` $b`` now.',
     '```js\nconst a = `$x`\n```\n\nText.',
+    '- at 10:30:45, a::b, key: value: x',
   ]) expect(isPlain(md)).toBe(true)
   for (const md of [
     'café',
@@ -209,6 +210,8 @@ test('only plain text uses the lean set', () => {
     '``$x$`',
     // A code span does not go over lines here.
     'One `a\n$x$ b` two',
+    ':rocket: go',
+    ':+1:',
   ]) expect(isPlain(md)).toBe(false)
 })
 

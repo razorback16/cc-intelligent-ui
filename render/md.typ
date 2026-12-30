@@ -56,6 +56,7 @@
 
 #import "@preview/cmarker:0.1.6"
 #import "@preview/mitex:0.2.7": mitex-convert, mitex-scope
+#import "extend.typ": extend
 
 // ---------- inputs ----------
 #let inp = sys.inputs
@@ -356,6 +357,9 @@
 // In a fake bold region, the stroke takes the link's colour too.
 #show link: it => if not faux-bold { it } else { context if text.stroke == none { it } else { text(stroke: faux-stroke + C.link, it) } }
 #set strike(stroke: 0.06em)
+// A fixed size: the one a font names can be too small to read (Helvetica Neue).
+#set super(typographic: false, ..if on-grid { (size: 0.6em, baseline: -0.27em) } else { (size: 0.65em, baseline: -0.4em) })
+#set sub(typographic: false, size: 0.65em, baseline: 0.15em)
 
 // ---------- lists ----------
 // "disc", "circle" and "square" draw CSS-like markers (0.35em, centred
@@ -486,7 +490,7 @@
 // quote had twice the paragraph gap, and a nested quote a large gap after
 // the text above it), so the gaps are set here: the paragraph gap, like
 // every other block.
-#show quote.where(block: true): it => {
+#let quote-box(body, bar: C.quote-border) = {
   let Q = E.quote
   // The grid: whole-row gaps and padding (0.55em is nearer to no row than
   // to one, so the bar is as tall as the text's rows), and one row between
@@ -497,20 +501,21 @@
       let half = calc.even(line-rows())
       block(
         width: 100%, fill: C.quote-bg, radius: Q.radius-px * px, above: row, below: row,
-        stroke: (left: Q.bar-px * px + C.quote-border),
+        stroke: (left: Q.bar-px * px + bar),
         inset: (left: (Q.pad-left-px + Q.bar-px) * px, right: Q.pad-right-px * px, y: rows-near(Q.pad-y-em * 11pt) + phase-pad(half)),
-        { set block(spacing: row); set text(costs: half-costs(half)); heading-gaps(it.body) },
+        { set block(spacing: row); set text(costs: half-costs(half)); heading-gaps(body) },
       )
     }
   }
   block(
     width: 100%, fill: C.quote-bg, radius: Q.radius-px * px,
     above: E.text.paragraph-em * 1em, below: E.text.paragraph-em * 1em,
-    stroke: (left: Q.bar-px * px + C.quote-border),
+    stroke: (left: Q.bar-px * px + bar),
     inset: (left: (Q.pad-left-px + Q.bar-px) * px, right: Q.pad-right-px * px, y: Q.pad-y-em * 1em),
-    it.body,
+    body,
   )
 }
+#show quote.where(block: true): it => quote-box(it.body)
 
 // ---------- tables ----------
 // table.style: "rules" (VS Code's preview: a rule under the header and
@@ -628,6 +633,10 @@
       box({ mark("w", t: t, w: size.width / 1pt, h: size.height / 1pt, ..tags); it })
     }
   }
+  // Typst stops at 512 matches in one text (a copy then gets no words): a
+  // long text is cut at spaces (not over a line break: a mark can follow it),
+  // and the h ends each part's count.
+  show regex("[^\\n]{400,}?[^\\S\\n]"): it => { it; h(0pt) }
   // A code line: a zero-size box at its start (its y is the baseline). An
   // empty line has none: a box would give it a height.
   show raw.line: it => context if not in-code(text.costs) or it.text == "" { it } else {
@@ -765,6 +774,83 @@
   } else { link(href, body) }
 }
 
+// ---------- other HTML tags ----------
+// Tag attributes with lower-case names (HTML's are case-insensitive).
+#let low(attrs) = attrs.pairs().map(((k, v)) => (lower(k), v)).to-dict()
+// The declarations of a style attribute.
+#let style-of(attrs) = {
+  let out = (:)
+  for d in low(attrs).at("style", default: "").split(";") {
+    let i = d.position(":")
+    if i != none { out.insert(lower(d.slice(0, i).trim()), lower(d.slice(i + 1).trim())) }
+  }
+  out
+}
+// The alignment of a tag: align="right" or style="text-align: right"; else `default`.
+#let align-of(attrs, default: none) = {
+  let v = lower(low(attrs).at("align", default: style-of(attrs).at("text-align", default: ""))).trim()
+  (left: left, center: center, right: right).at(v, default: default)
+}
+// A CSS colour, or none: the theme's own where it has one of that name.
+#let css-color(v) = {
+  let v = lower(v.trim())
+  let named = (
+    red: C.red, green: C.green, blue: C.blue, yellow: C.yellow, orange: C.orange, purple: C.purple, gray: C.muted, grey: C.muted,
+    black: black, white: white, teal: teal, navy: navy, aqua: aqua, cyan: aqua, fuchsia: fuchsia, magenta: fuchsia,
+    maroon: maroon, olive: olive, lime: lime, silver: silver,
+  )
+  if v.match(regex("^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$")) != none { return rgb(v) }
+  let m = v.match(regex("^rgb\\(\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})\\s*\\)$"))
+  if m != none { rgb(..m.captures.map(n => calc.min(255, int(n)))) } else { named.at(v, default: none) }
+}
+// Text in another size; on the grid at most what a line box holds.
+#let sized(k, body) = text(size: calc.max(0.6, calc.min(k, if on-grid { 1.2 } else { 2 })) * 1em, body)
+// <span style>, <font color>: the colour, background, size, weight, slant and lines.
+#let html-span(attrs, body) = {
+  let css = style-of(attrs)
+  let out = body
+  let fill = css-color(css.at("color", default: low(attrs).at("color", default: "")))
+  let back = css-color(css.at("background-color", default: css.at("background", default: "")))
+  let size = css.at("font-size", default: "").match(regex("^(\\d{1,4}(?:\\.\\d+)?)(em|rem|%|px|pt)$"))
+  if css.at("font-weight", default: "") in ("bold", "bolder", "600", "700", "800", "900") { out = strong(out) }
+  if css.at("font-style", default: "") == "italic" { out = emph(out) }
+  let lines = css.at("text-decoration", default: "")
+  if lines.contains("underline") { out = underline(out) }
+  if lines.contains("line-through") { out = strike(out) }
+  if size != none {
+    let (n, unit) = size.captures
+    out = sized(float(n) / ("em": 1, "rem": 1, "%": 100, "px": 14, "pt": 11).at(unit), out)
+  }
+  if fill != none { out = text(fill: fill, out) }
+  if back != none { out = highlight(fill: back, out) }
+  out
+}
+// <p>, <div>, <center>, <details>: paragraphs of their own.
+#let html-block(attrs, body, default: none) = {
+  let a = align-of(attrs, default: default)
+  let body = if on-grid { heading-gaps(body) } else { body }
+  parbreak()
+  if a == none { body } else { align(a, { body; parbreak() }) }
+  parbreak()
+}
+// <summary>: bold, with the open triangle a browser shows.
+#let html-summary(attrs, body) = {
+  parbreak()
+  box(width: 0.6em, height: 0.5em, polygon(fill: C.muted, (0em, 0em), (0.6em, 0em), (0.3em, 0.45em)))
+  h(0.4em)
+  strong(body)
+  parbreak()
+}
+// <pre>, also with <code class="language-x">: a code block (a typst one is not drawn).
+#let html-pre(attrs, src) = {
+  let code = src.match(regex("(?i)^\\s*<code([^>]*)>([\\s\\S]*?)</code>\\s*$"))
+  let lang = if code != none { code.captures.at(0).match(regex("(?i)lang(?:uage)?-([\\w+#.-]+)")) }
+  let t = if code != none { code.captures.at(1) } else { src }
+  t = t.replace(regex("</?[A-Za-z][^<>]*>"), "").replace(regex("^\\n|\\s+$"), "")
+  for (name, c) in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " "), ("&amp;", "&")) { t = t.replace(name, c) }
+  raw(t, block: true, lang: if lang != none { lang.captures.at(0) })
+}
+
 // ---------- HTML tables (<table><tr><td>) ----------
 // cmarker's own version fails on bad rowspan/colspan or an empty table.
 // Same tagging scheme as cmarker: [#metadata((tag, data))#body].
@@ -781,6 +867,19 @@
 #let span-attr(attrs, key) = {
   let v = str(attrs.at(key, default: "1")).trim()
   if v.match(regex("^[1-9][0-9]{0,2}$")) != none { int(v) } else { 1 }
+}
+// <dl>: each term with all of its definitions.
+#let html-dl(attrs, body) = {
+  let items = ()
+  for (tag, _, c) in untag(body, ("<dt>", "<dd>")) {
+    if tag == "<dt>" and (items.len() == 0 or items.last().at(1).len() > 0) { items.push(((c,), ())) } else {
+      if items.len() == 0 { items.push(((), ())) }
+      items.last().at(if tag == "<dt>" { 0 } else { 1 }).push(c)
+    }
+  }
+  let part(kids) = kids.map(c => { if probe { mark("b", kind: "par") }; c }).join(linebreak())
+  let list = terms(..items.map(((t, d)) => terms.item(part(t), part(d))))
+  if on-grid { in-phase({ set terms(spacing: 0pt); list }) } else { list }
 }
 #let html-cell(attrs, body) = [#metadata(("<td>", attrs))#body]
 #let html-table(attrs, body) = {
@@ -823,6 +922,7 @@
       let y = start + j
       for (_, a, td) in row {
         out.push(table.cell(
+          ..if align-of(a) != none { (align: align-of(a)) },
           y: y,
           colspan: calc.min(span-attr(a, "colspan"), columns),
           rowspan: calc.max(1, calc.min(span-attr(a, "rowspan"), stop - y)),
@@ -847,8 +947,11 @@
   block(above: E.rule.gap-em * 1em, below: E.rule.gap-em * 1em, line(length: 100%, stroke: E.rule.border-px * px + C.border))
 }
 
+// A square of the text's size on the baseline; on the grid it adds no height to its line.
+#let icon-box(body) = if on-grid { box(width: 0.95em, height: 0pt, place(dy: -0.83em, body)) } else { body }
+
 // ---------- task lists: "- [x] done" / "- [ ] todo" ----------
-#let checkbox(checked) = box(
+#let checkbox(checked) = icon-box(box(
   width: 0.95em, height: 0.95em, baseline: 0.12em, radius: 2.5 * px,
   fill: if checked { C.accent } else { none },
   stroke: if checked { 0.8 * px + C.accent } else { 1.2 * px + C.muted },
@@ -860,7 +963,7 @@
       curve.line((0.75em, 0.27em)),
     ))
   },
-)
+))
 
 // Text of an element when it is plain text or a space, else none.
 #let plain(c) = {
@@ -870,10 +973,22 @@
   } else { none }
 }
 
+// <input type="checkbox">: marked, so a list item that starts with it is a task.
+#let html-input(attrs) = {
+  let a = low(attrs)
+  if lower(a.at("type", default: "")) == "checkbox" { [#metadata(("<checkbox>", "checked" in a))#checkbox("checked" in a)] }
+}
+
 // If an item body starts with "[ ] " / "[x] ", return (checked, rest).
 #let task-split(body) = {
   if type(body) != content { return none }
-  let kids = if body.func() == [].func() { body.children } else { (body,) }
+  let kids = if body.func() == [].func() and not tagged(body, ("<checkbox>",)) { body.children } else { (body,) }
+  let at = kids.position(c => c != [ ])
+  if at != none and tagged(kids.at(at), ("<checkbox>",)) {
+    let rest = kids.slice(at + 1)
+    if rest.len() > 0 and rest.first() == [ ] { rest = rest.slice(1) }
+    return (kids.at(at).children.first().value.at(1), rest.join())
+  }
   let acc = ""
   let n = 0
   for c in kids {
@@ -948,6 +1063,61 @@
 // On the grid, a list with its nested lists is one block in its phase.
 #let md-list(..args) = if on-grid { in-phase(list-of(..args)) } else { list-of(..args) }
 #let md-enum(..args) = if on-grid { in-phase(enum-of(..args)) } else { enum-of(..args) }
+
+// ---------- alerts: "> [!NOTE]" ----------
+#let alert-kinds = (NOTE: "blue", TIP: "green", IMPORTANT: "purple", WARNING: "yellow", CAUTION: "red")
+// The icon: "i" in a circle, a bulb, or "!" in a square, triangle or octagon.
+#let alert-icon(kind, c) = {
+  let line = (paint: c, thickness: 0.09em, join: "round", cap: "round")
+  let s = 0.95em
+  let sign(t, dy: 0em) = place(center + horizon, dy: dy, text(size: 0.65em, weight: 700, fill: c, top-edge: "cap-height", bottom-edge: "baseline", t))
+  icon-box(box(width: s, height: s, baseline: 0.12em, {
+    // No word marks (no-marks): the icon is no text to copy.
+    set text(costs: (orphan: 102%))
+    if kind == "NOTE" { place(circle(radius: s / 2, stroke: line)); sign("i") }
+    if kind == "TIP" {
+      place(dx: 0.16em, circle(radius: 0.31em, stroke: line))
+      for y in (0.76em, 0.92em) { place(std.line(start: (0.34em, y), end: (0.6em, y), stroke: line)) }
+    }
+    if kind == "IMPORTANT" { place(rect(width: s, height: s, radius: 0.15em, stroke: line)); sign("!") }
+    if kind == "WARNING" { place(polygon(stroke: line, (s / 2, 0.02em), (s, s), (0em, s))); sign("!", dy: 0.13em) }
+    if kind == "CAUTION" {
+      let corners = ((0.3, 0), (0.7, 0), (1, 0.3), (1, 0.7), (0.7, 1), (0.3, 1), (0, 0.7), (0, 0.3))
+      place(polygon(stroke: line, ..corners.map(((x, y)) => (x * s, y * s)))); sign("!")
+    }
+  }))
+}
+// A quote's body that starts with "[!NOTE]" (any case): (kind, rest), else none.
+#let alert-split(body) = {
+  if type(body) != content { return none }
+  let kids = if body.func() == [].func() { body.children } else { (body,) }
+  let acc = ""
+  for (n, c) in kids.enumerate() {
+    let t = plain(c)
+    if t == none { return none }
+    acc += t
+    let m = acc.match(regex("(?i)^\\s*\\[!(note|tip|important|warning|caution)\\]\\s*"))
+    if m != none {
+      let rest = (acc.slice(m.end),).filter(t => t != "") + kids.slice(n + 1)
+      while rest.len() > 0 and rest.first() == [ ] { rest = rest.slice(1) }
+      return (upper(m.captures.at(0)), rest)
+    }
+    if acc.len() > 16 { return none }
+  }
+}
+#let md-quote(block: false, ..args) = {
+  let found = if block { alert-split(args.pos().at(0, default: none)) }
+  if found == none { return quote(block: block, ..args) }
+  let (kind, rest) = found
+  let c = C.at(alert-kinds.at(kind))
+  if probe { mark("b", kind: "quote") }
+  quote-box(bar: c, {
+    text(fill: c)[#alert-icon(kind, c)#h(0.4em)#strong(kind.first() + lower(kind.slice(1)))]
+    // The text goes on in the title's paragraph, on the next line.
+    if rest.len() > 0 and (type(rest.first()) == str or rest.first().func() != parbreak) { linebreak(); if probe { mark("b", kind: "par") } }
+    rest.join()
+  })
+}
 
 // ---------- ```typst fences: live Typst ----------
 #let live-langs = ("typst", "typ")
@@ -1188,7 +1358,7 @@
 // ---------- render ----------
 // The content of segment `i`; `scope` over the template's own functions.
 #let render-md(md, i, math: md-math, scope: (:)) = cmarker.render(
-  md,
+  extend(md),
   smart-punctuation: false,
   raw-typst: false,
   math: math,
@@ -1201,6 +1371,35 @@
     th: (attrs, body) => html-cell(attrs, strong(body)),
     tbody: (attrs, body) => [#metadata(("<tbody>", attrs))#body],
     kbd: kbd,
+    b: (attrs, body) => strong(body),
+    i: (attrs, body) => emph(body),
+    del: (attrs, body) => strike(body),
+    strike: (attrs, body) => strike(body),
+    u: (attrs, body) => underline(body),
+    ins: (attrs, body) => underline(body),
+    small: (attrs, body) => sized(0.85, body),
+    big: (attrs, body) => sized(1.2, body),
+    span: html-span,
+    font: html-span,
+    p: html-block,
+    div: html-block,
+    center: html-block.with(default: center),
+    details: html-block,
+    summary: html-summary,
+    pre: ("raw-text", html-pre),
+    code: ("escapable-raw-text", (attrs, body) => raw(body)),
+    input: ("void", html-input),
+    ol: (attrs, body) => {
+      let start = str(low(attrs).at("start", default: "")).trim()
+      md-enum(..if start.match(regex("^[0-9]{1,9}$")) != none { (start: int(start)) }, ..untag(body, ("<li>",)).map(((_, _, c)) => c))
+    },
+    dl: html-dl,
+    dt: (attrs, body) => [#metadata(("<dt>", none))#body],
+    dd: (attrs, body) => [#metadata(("<dd>", none))#body],
+    // The definition lists of extend.typ.
+    iui-dl: html-dl,
+    iui-dt: (attrs, body) => [#metadata(("<dt>", none))#body],
+    iui-dd: (attrs, body) => [#metadata(("<dd>", none))#body],
   ),
   scope: (
     image: md-image,
@@ -1210,6 +1409,7 @@
     list: md-list,
     enum: md-enum,
     rule: md-rule,
+    quote: md-quote,
     ..scope,
   ),
 )

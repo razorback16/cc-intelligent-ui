@@ -14,6 +14,8 @@ sh tests/cache-sh-test.sh      # cache folder sweep, in sh, dash and bash --posi
 sh tests/fonts-sh-test.sh      # copying a font out of a terminal program
 sh tests/bold-sh-test.sh       # fake bold with real Typst and Monaco (skips with no Monaco)
 sh tests/code-sh-test.sh       # code blocks: width, header, copy button, row grid (skips with no typst)
+sh tests/html-sh-test.sh       # Markdown and HTML forms of one thing draw the same (skips with no typst)
+sh tests/long-sh-test.sh       # a copy gets each word of a very long line (skips with no typst)
 sh tests/root-sh-test.sh       # the Typst root: answer code reads no other file (compiles skip with no typst)
 sh tests/fill-sh-test.sh       # the paste preview root: only fill.typ and the image (compiles skip with no typst)
 sh tests/check-sh-test.sh      # the skill's check.sh: private cache, no other file read (skips with no Typst 0.15)
@@ -115,5 +117,5 @@ Picture select lines start with `select:`:
 ## Other parts
 
 - **The skill** is in `skills/intelligent-ui/`: `SKILL.md` (contract, workflow, index), `references/` (Typst, fletcher, CeTZ, plots and charts) and `scripts/check.sh` (compile check with the real template). `TYPST_PROMPT` in `hooks/lib/settings.ts` tells Claude when to load it.
-- **The template** is `render/md.typ`. Themes are in `render/themes/` (see [`render/themes/README.md`](../render/themes/README.md)). Vendored Typst packages are in `render/packages/preview/`.
+- **The template** is `render/md.typ`. `render/extend.typ` turns the Markdown forms that cmarker does not parse (`==x==`, `:smile:` and others) into HTML tags, and `render/emoji.json` has GitHub's emoji names. Themes are in `render/themes/` (see [`render/themes/README.md`](../render/themes/README.md)). Vendored Typst packages are in `render/packages/preview/`.
 - **Marketing images.** `outcomes/build.sh` renders `outcomes/samples/` into `outcomes/out/`. See the [Gallery](gallery.md).

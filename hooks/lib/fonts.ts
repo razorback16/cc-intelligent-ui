@@ -114,12 +114,13 @@ export const LEAN_SH = [
 
 // Plain text for the lean set: ASCII only, no live Typst block (its code
 // can name any font or symbol), no image (an image alt has an emoji), no
-// HTML entity or <img>, and no math outside code (a math symbol that the
+// HTML entity or <img>, no :emoji: name, and no math outside code (a math symbol that the
 // math font does not have comes from any font). Math is `$`; the `$` of
 // code (fenced blocks, code spans) does not count.
 export function isPlain(md: string): boolean {
   if (!/^[\x20-\x7e\t\n\r]*$/.test(md)) return false
   if (/!\[|<img|&(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i.test(md)) return false
+  if (/:(?:[a-z0-9_+-]*[a-z][a-z0-9_+-]*|[+-]1|100|1234):/.test(md)) return false
   const prose: string[] = []
   let open: { char: string; len: number } | null = null
   for (const line of md.split(/\r\n?|\n/)) {

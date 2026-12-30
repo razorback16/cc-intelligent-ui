@@ -5,6 +5,10 @@ import { ALT_CHARS, DRAWING_ROWS, SEGMENT_ROWS } from './settings'
 export const FENCE = /^( {0,3})(`{3,}|~{3,})\s*([^\s`]*)/
 export const isTypstInfo = (info: string) => /^(typst|typ)$/i.test(info)
 
+// An HTML code block, whose blank lines are its own.
+const PRE = /^ {0,3}<pre[\s>]/i
+const PRE_END = /<\/pre>/i
+
 // One block of Markdown: lines between blank lines outside fences, or one
 // fenced block that starts at the margin.
 export type Block = { lines: string[]; fence?: { mark: string; info: string }; isMath?: boolean }
@@ -14,11 +18,17 @@ export function blocksOf(md: string): Block[] {
   let cur: Block | null = null
   let open: { char: string; len: number } | null = null
   let inMath = false
+  let preEnd = -1
   const close = () => {
     if (cur && cur.lines.length) blocks.push(cur)
     cur = null
   }
-  for (const line of md.replace(/\r\n?/g, '\n').split('\n')) {
+  const lines = md.replace(/\r\n?/g, '\n').split('\n')
+  for (const [i, line] of lines.entries()) {
+    if (i <= preEnd) {
+      cur!.lines.push(line)
+      continue
+    }
     if (open) {
       cur!.lines.push(line)
       const m = FENCE.exec(line)
@@ -49,6 +59,7 @@ export function blocksOf(md: string): Block[] {
       continue
     }
     ;(cur ??= { lines: [] }).lines.push(line)
+    if (PRE.test(line)) preEnd = lines.findIndex((l, j) => j >= i && PRE_END.test(l))
     if (line.trim() === '$$') {
       inMath = true
       cur.isMath = true

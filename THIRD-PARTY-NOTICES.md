@@ -24,6 +24,10 @@ cetz and cetz-plot are under the LGPL-3.0. Their full licence text is in their f
 
 The colours, sizes and spacing of the `vscode` and `vscode-modern` themes come from [VS Code](https://github.com/microsoft/vscode): its Markdown preview styles (`markdown.css`, `highlight.css`) and its Dark+, Light+, Dark Modern and Light Modern themes. The `claude-code` theme uses the ANSI colours of the VS Code terminal (`terminalColorRegistry.ts`) and the syntax scopes of the `vscode` theme. MIT, Copyright (c) 2015 - present Microsoft Corporation. The `source` key in each `theme.json` names the files.
 
+## Emoji names (`render/emoji.json`)
+
+The `:name:` emoji names are those of GitHub (`https://api.github.com/emojis`), from [gemoji](https://github.com/github/gemoji). MIT, Copyright (c) 2019 GitHub, Inc. No images are included.
+
 ## show-your-work
 
 The one-line Perl command that reads the terminal's cell size in pixels (`CELL_SH` in `hooks/lib/host.ts`) comes from [show-your-work](https://github.com/iamumeransari/claude-show-your-work). MIT, Copyright (c) 2026 Umer Ansari.
