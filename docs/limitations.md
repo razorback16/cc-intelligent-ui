@@ -60,6 +60,7 @@
 ## Terminals
 
 - **Over ssh,** the mod cannot read your local terminal's config. It sizes text by `IUI_FONT`, else the theme's code font, and `auto` uses `IUI_MODE`, else `COLORFGBG` if ssh sends it, else dark (refer to [`IUI_FONT` and `IUI_MODE`](install.md#terminals)). Pages are at most 4096 px tall. With tmux or screen on the remote computer, no pictures show.
+- **The terminal's colours** (`claude-code` theme) come from the same settings as the `auto` theme's background, with the same limits. Over ssh they are not known, so text is white or black. Refer to [Your terminal's colours](themes.md#your-terminals-colours).
 - **The `auto` theme** reads the settings of iTerm2, Ghostty, kitty, Rio and cmux directly (in herdr, those of the terminal around herdr). It does not read kitty's `globinclude`, `envinclude` and `geninclude` lines, or colours set while kitty runs. In other terminals it uses `COLORFGBG` (set only when the terminal starts), then the OS appearance (on Linux, the desktop portal or the GNOME setting). A theme change in such a terminal that does not change the OS appearance is not seen. Changes show within 3 s.
 
 ### herdr

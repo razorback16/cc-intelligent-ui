@@ -14,7 +14,7 @@ import { claudeTmpOf } from './images'
 import { applyTheme } from './themes'
 import { parseEditor } from './open'
 import { registerCommand } from './command'
-import { osc11Due, readHerdrClient, readHostMode, setOuter, termFontOf, watchHost } from './host'
+import { osc11Due, readHerdrClient, readHost, readTermColors, setOuter, termColorsNow, termFontOf, watchHost } from './host'
 import { readFrame, refontAfterStart, setFrame, watchFrame } from './frame'
 import { offerSetup } from './setup'
 import { findClipWay } from './clipboard'
@@ -108,7 +108,7 @@ export function setUp($: EngineInterface): Promise<Env> {
     S.userFontPaths = (await getenv($, 'TYPST_FONT_PATHS')) ?? ''
     // Under herdr with auto, its OSC 11 answer is asked at the start (osc11Due).
     S.osc11Tries = S.setting === 'auto' ? OSC11_TRIES : 0
-    if (S.setting === 'auto') S.host = (await readHostMode($, await osc11Due($, off)).catch(() => null)) ?? S.host
+    if (S.setting === 'auto') await readHost($, await osc11Due($, off))
     S.theme = resolveMode(S.setting, S.host)
     watchHost($)
     // The stored settings, but not one an /iui command set meanwhile (settingsSet).
@@ -174,6 +174,8 @@ export function setUp($: EngineInterface): Promise<Env> {
         toast($, `Intelligent UI: theme ${wanted} not found, using ${applied.chosen.name}`, { timeoutMs: 8000 })
       } catch {}
     }
+    await readTermColors($).catch(() => undefined)
+    S.colors = termColorsNow()
     S.env = {
       typst,
       canDraw,

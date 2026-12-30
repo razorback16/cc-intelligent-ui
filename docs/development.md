@@ -12,6 +12,7 @@ npx -p typescript tsc -p .     # type check
 claude plugin test .           # tests
 sh tests/cache-sh-test.sh      # cache folder sweep, in sh, dash and bash --posix
 sh tests/fonts-sh-test.sh      # copying a font out of a terminal program
+sh tests/colors-sh-test.sh     # the terminal's colours in the claude-code theme (skips with no typst)
 sh tests/bold-sh-test.sh       # fake bold with real Typst and Monaco (skips with no Monaco)
 sh tests/code-sh-test.sh       # code blocks: width, header, copy button, row grid (skips with no typst)
 sh tests/html-sh-test.sh       # Markdown and HTML forms of one thing draw the same (skips with no typst)
@@ -101,7 +102,7 @@ Picture select lines start with `select:`:
 | `stream.ts` | Streaming and the compile queue |
 | `targets.ts` | Click targets on a page |
 | `terminal.ts` | What the terminal can draw |
-| `terminals.ts` | Each terminal's config: background and font |
+| `terminals.ts` | Each terminal's config: background, colours and font |
 | `themes.ts` | Themes and `/iui theme` |
 | `typst.ts` | Finding Typst, measuring fonts, compiling, the Typst root |
 | `updates.ts` | The daily check for a new version |

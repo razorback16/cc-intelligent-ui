@@ -31,7 +31,7 @@ import { escapeControls, luminanceOf, modeLine, modeOfLuminance, parseOsc11, set
 import { applyTheme, themeListing, userThemesOf } from './lib/themes'
 import { commandSuggestions, parseCommand, registerCommand } from './lib/command'
 import { runSetup } from './lib/setup'
-import { pollHost, PROBE_RUNS, probeOsc11, showMode, stopHost, USE_OSC11, watchHost } from './lib/host'
+import { pollHost, PROBE_RUNS, probeOsc11, readTermColors, showMode, stopHost, termColorsNow, USE_OSC11, watchHost } from './lib/host'
 import { measureFonts } from './lib/typst'
 import { drawPages, linkRowsOf, linksFor, takesSelect, type ShownLink } from './lib/draw'
 import {
@@ -909,7 +909,10 @@ async function setTheme($: EngineInterface, name: string | undefined): Promise<s
     if (was) S.look = was
     return `No usable theme named ${name}.\n\n${themeListing(themes, problems, was?.name ?? DEFAULT_THEME, userThemesOf(ready.home), ready.home)}`
   }
-  if (S.look?.name !== was?.name || S.look?.dir !== was?.dir || S.look?.stamp !== was?.stamp) {
+  await readTermColors($).catch(() => undefined)
+  const colors = termColorsNow()
+  if (S.look?.name !== was?.name || S.look?.dir !== was?.dir || S.look?.stamp !== was?.stamp || colors !== S.colors) {
+    S.colors = colors
     // The theme's fonts set the column width and the code size; measured again
     // when the terminal font changed meanwhile (refont), never for an older font.
     if (ready.typst && S.look) {
@@ -1183,7 +1186,9 @@ export const register: Register = on => {
       // In herdr: its version, the terminal it runs in and where that came from (and flip mode).
       const herdr = S.isHerdr ? `terminal ${herdrText(S.herdrVersion, S.herdrHost, S.herdrClient ? (S.herdrBy === 'front' ? 'front' : 'client') : 'server', isFlipHere(ready))}: ` : ''
       await clipWayReady()
-      const auto = `Pasted and read images: ${showsThumbs() ? 'shown by Claude Code' : ready.canDraw ? 'shown by Intelligent UI' : 'not shown'}\nPicture select: ${selectState()}\n/iui grab hint: ${hintOf(state === 'on')}`
+      // The colours of the terminal that the theme takes (the text's, to compare).
+      const seen = S.look?.terminal ? `Theme colours: ${S.colors ? `your terminal's${S.hostColors?.foreground ? ` (text ${S.hostColors.foreground})` : ''}` : "the theme's own (your terminal's are not known here)"}\n` : ''
+      const auto = `${seen}Pasted and read images: ${showsThumbs() ? 'shown by Claude Code' : ready.canDraw ? 'shown by Intelligent UI' : 'not shown'}\nPicture select: ${selectState()}\n/iui grab hint: ${hintOf(state === 'on')}`
       const updates = `Update checks: ${updateLine(await updateState($))}`
       return { text: `Intelligent UI is ${state}, theme ${theme}, ${modeLine(S.theme, S.setting, S.settingRaw, S.host)}, text size ${S.size}%, width ${widthText(S.width)}, image and drawing height ${heightText(S.height)}, row grid ${S.grid ? 'on' : 'off'}, picture select ${S.select ? 'on' : 'off'}, ${font}. ${typst}; ${herdr}${terminal}.\n${auto}\n${updates}` }
     }
@@ -1212,7 +1217,10 @@ export const register: Register = on => {
     S.setting = settingOf(set.value)
     // Not awaited: the setting is saved at once; the OS read redraws later.
     if (S.setting === 'auto') void pollHost($, true).catch(() => undefined)
-    else showMode($)
+    else {
+      showMode($)
+      void readTermColors($).then(() => showMode($)).catch(() => undefined)
+    }
     watchHost($)
     return set
   }).catch(($, e, next) => next(e))

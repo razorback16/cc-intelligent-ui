@@ -23,6 +23,8 @@ export type HostMode = {
   mode: IuiTheme
   source: 'terminal' | 'herdr' | 'iTerm2' | 'Ghostty' | 'cmux' | 'kitty' | 'Rio' | 'macOS' | 'GNOME' | 'desktop portal' | 'COLORFGBG' | 'IUI_MODE'
   detail?: string
+  // The terminal's own colours, when its settings gave the mode (terminals.ts).
+  colors?: Record<string, string>
 }
 
 // `defaults read -g AppleInterfaceStyle`: "Dark" in dark mode; in light mode

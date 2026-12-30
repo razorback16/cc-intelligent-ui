@@ -4,6 +4,38 @@
 import type { IuiTheme } from '../../types'
 import { luminanceOf, modeOfLuminance, type Rgb } from './mode'
 
+// ---- A terminal's colours ---------------------------------------------------
+
+export const ANSI_NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const
+// The terminal's own colours as `#rrggbb`, by the names a theme's `terminal`
+// part uses: foreground, background, bold (when bold text has a colour of its
+// own), the ANSI colours (red) and the bright ones (bright-red). One that is
+// not known is left out.
+export type TermColors = Record<string, string>
+const ansiName = (n: number) => (n < 8 ? ANSI_NAMES[n]! : `bright-${ANSI_NAMES[n - 8]}`)
+
+// `#rgb`, `#rrggbb` or `#rrggbbaa` (the alpha is dropped), with or without `#`, as `#rrggbb`; '' for anything else.
+export function hexOf(text: string): string {
+  const m = /^\s*#?([0-9a-f]{3}|[0-9a-f]{6}(?:[0-9a-f]{2})?)\s*$/i.exec(text)
+  if (!m) return ''
+  const v = m[1]!.toLowerCase()
+  return `#${v.length === 3 ? v.replace(/./g, '$&$&') : v.slice(0, 6)}`
+}
+
+// The colours `valueOf` gives by name, else the terminal's defaults. A
+// value that is set but not understood (a colour name) is left out: it is not the default.
+function colorsOf(valueOf: (name: string) => string, defaults: Readonly<TermColors>): TermColors {
+  const out: TermColors = {}
+  for (const [name, value] of Object.entries(defaults)) {
+    const hex = hexOf(valueOf(name) || value)
+    if (hex) out[name] = hex
+  }
+  return out
+}
+// A terminal's default colours: the foreground, the background, then ANSI 0 to 15.
+const defaultsOf = (foreground: string, background: string, ansi: string): TermColors =>
+  Object.fromEntries([['foreground', foreground], ['background', background], ...ansi.split(' ').map((hex, n) => [ansiName(n), `#${hex}`])])
+
 // An iTerm2 profile ("New Bookmarks" entry): the one named as ITERM_PROFILE
 // says, else the default one.
 export type ItermMark = Record<string, unknown>
@@ -50,6 +82,33 @@ export function itermModeOf(bookmarks: string, profile: string | undefined, defa
   const key = separate ? `Background Color (${appearance === 'dark' ? 'Dark' : 'Light'})` : 'Background Color'
   const bg = itermColorOf(mark[key]) ?? itermColorOf(mark['Background Color'])
   return bg ? modeOfLuminance(luminanceOf(bg)) : null
+}
+
+// The colours of the same profile and set as itermModeOf's background. Its
+// "Bold Color" counts when the profile uses it ("Use Bright Bold", its key
+// for historical reasons). A colour it does not have is left out.
+export function itermColorsOf(bookmarks: string, profile: string | undefined, defaultGuid: string, appearance: IuiTheme | null): TermColors {
+  let list: unknown
+  try {
+    list = JSON.parse(bookmarks)
+  } catch {
+    return {}
+  }
+  const mark = Array.isArray(list) ? pickProfile(list, profile, defaultGuid) : null
+  if (!mark) return {}
+  const separate = mark['Use Separate Colors for Light and Dark Mode'] === true
+  if (separate && !appearance) return {}
+  const at = (key: string) => (separate ? mark[`${key} (${appearance === 'dark' ? 'Dark' : 'Light'})`] : undefined) ?? mark[key]
+  const out: TermColors = {}
+  const put = (name: string, key: string) => {
+    const c = itermColorOf(at(key))
+    if (c) out[name] = `#${[c.r, c.g, c.b].map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('')}`
+  }
+  put('foreground', 'Foreground Color')
+  put('background', 'Background Color')
+  if (at('Use Bright Bold')) put('bold', 'Bold Color')
+  for (let n = 0; n < 16; n++) put(ansiName(n), `Ansi ${n} Color`)
+  return out
 }
 
 // "MesloLGS-NF-Regular 14" (iTerm2's Normal Font) → PostScript name and size.
@@ -138,6 +197,42 @@ export function ghosttyBackgroundOf(config: string, appearance: IuiTheme | null,
   if (!fromTheme) return shown
   if (!appearance) return null
   return themeBg[appearance] || null
+}
+
+// Ghostty's default colours (1.4.0, `+show-config --default`).
+const GHOSTTY_COLORS = defaultsOf('#ffffff', GHOSTTY_DEFAULT_BG, '1d1f21 cc6666 b5bd68 f0c674 81a2be b294bb 8abeb7 c5c8c6 666666 d54e53 b9ca4a e7c547 7aa6da c397d8 70c0b1 eaeaea')
+
+// The colours in a Ghostty config or theme file by name; `palette = N=#rrggbb` sets ANSI N.
+export function ghosttyOwnColors(config: string): TermColors {
+  const out: TermColors = {}
+  for (const line of config.split('\n')) {
+    const m = /^\s*palette\s*=\s*"?\s*(\d+)\s*=\s*([^"\s]+)/.exec(line)
+    if (m && Number(m[1]) < 16) out[ansiName(Number(m[1]))] = m[2]!
+  }
+  for (const [name, key] of [['foreground', 'foreground'], ['background', 'background'], ['bold', 'bold-color']] as const) {
+    const value = ghosttyValueOf(config, key)
+    if (value) out[name] = value
+  }
+  return out
+}
+
+// The colours Ghostty draws, by the rule of ghosttyBackgroundOf: with
+// `light:A,dark:B`, a shown colour that is one of the two themes' is the
+// theme's for `appearance`. `themes`: the text of each theme's file.
+export function ghosttyColorsOf(config: string, appearance: IuiTheme | null, themes: { light?: string; dark?: string }): TermColors {
+  const shown = ghosttyOwnColors(config)
+  const pair = ghosttyThemesOf(ghosttyValueOf(config, 'theme'))
+  // `bold-color = bright` is for the ANSI colours: no colour of its own for the text.
+  const defaults = { ...GHOSTTY_COLORS, ...(hexOf(shown.bold ?? '') ? { bold: shown.bold! } : {}) }
+  if (!pair) return colorsOf(name => shown[name] ?? '', defaults)
+  if (!appearance || themes[appearance] === undefined) return {}
+  const [light, dark] = [ghosttyOwnColors(themes.light ?? ''), ghosttyOwnColors(themes.dark ?? '')]
+  const its = appearance === 'dark' ? dark : light
+  return colorsOf(name => {
+    const own = shown[name]
+    const isTheme = !own || [light[name], dark[name]].some(v => !!v && hexOf(v) === hexOf(own))
+    return (isTheme ? its[name] : own) ?? ''
+  }, defaults)
 }
 
 // The font Ghostty carries and draws when no font-family is set.
@@ -268,6 +363,15 @@ export function kittyBackgroundOf(conf: KittyEntries, auto: { file: string; entr
   return { bg: own || KITTY_DEFAULT_BG, detail: own ? 'config background' : 'default background' }
 }
 
+// kitty's default colours (its options/definition.py).
+const KITTY_COLORS = defaultsOf('#dddddd', KITTY_DEFAULT_BG, '000000 cc0403 19cb00 cecb00 0d73cc cb1ed1 0dcdcd dddddd 767676 f2201f 23fd00 fffd00 1a8fff fd28ff 14ffff ffffff')
+// The colours kitty draws, from the same file as kittyBackgroundOf's.
+export function kittyColorsOf(conf: KittyEntries, auto: { entries: KittyEntries } | null): TermColors {
+  const entries = auto?.entries ?? conf
+  const keys = new Map(Array.from({ length: 16 }, (_, n) => [ansiName(n), `color${n}`]))
+  return colorsOf(name => kittyValueOf(entries, keys.get(name) ?? name), KITTY_COLORS)
+}
+
 // Rio's background when neither its config nor a theme sets one.
 export const RIO_DEFAULT_BG = '#0f0d0e'
 // The font Rio carries and draws when the config names none (or one that
@@ -359,6 +463,19 @@ export function rioBackgroundOf(config: Readonly<Record<string, string>>, appear
   if (has(theme)) return bgOf(theme)
   const own = config['colors.background']
   return { bg: opaque(own || RIO_DEFAULT_BG), detail: own ? 'config background' : 'default background' }
+}
+
+// Rio's default colours (its config/colors/defaults.rs).
+const RIO_COLORS = defaultsOf('#ffffff', RIO_DEFAULT_BG, '393a3d ff1261 2ad947 fcba28 2d9aff dd30ff 17d5df e7e7e7 6b6b6b c55555 aac474 feca88 82b8c8 c28cb8 93d3c3 f8f8f8')
+// The colours Rio draws, from the same file as rioBackgroundOf's (`light-red` is ANSI bright red).
+export function rioColorsOf(config: Readonly<Record<string, string>>, appearance: IuiTheme | null, themes: Readonly<Record<string, string | null>>): TermColors {
+  const { 'adaptive-theme.light': light, 'adaptive-theme.dark': dark, theme } = config
+  const textOf = (name: string | undefined) => (name ? (themes[name] ?? null) : null)
+  const which = rioForcedOf(config) ?? appearance
+  const adaptive = which && textOf(light) !== null && textOf(dark) !== null ? textOf(which === 'dark' ? dark : light) : null
+  const file = adaptive ?? textOf(theme)
+  const from = file === null ? config : tomlStringsOf(file)
+  return colorsOf(name => from[`colors.${name.replace('bright-', 'light-')}`] ?? '', RIO_COLORS)
 }
 
 // Rio's font: `[fonts] family` (it sets every style), else `[fonts.regular]

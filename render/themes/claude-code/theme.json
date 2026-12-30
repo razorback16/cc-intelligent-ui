@@ -1,8 +1,16 @@
 {
   "name": "Claude Code",
   "description": "Claude Code's own colours",
-  "source": "Claude Code 2.1.302: its dark and light theme palettes (text, inactive, subtle, promptBorder, permission for inline code and code blocks with no language, claude for the accent, its border colour for the code block frame, the subagent colours for drawings) and its Markdown renderer (dim quote bar, no code background, underlined h1, '-' bullets, 1. a. i. 1. numbers, highlight.js classes as ANSI colours). ANSI colours (links, code) are VS Code's terminal colours, MIT, see LICENSE: src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts",
+  "source": "Claude Code 2.1.302 and 2.1.358: its dark and light theme palettes (text, inactive, subtle, promptBorder, permission for inline code and code blocks with no language, claude for the accent, its border colour for the code block frame, the subagent colours for drawings) and its Markdown renderer (dim quote bar, no code background, underlined h1, '-' bullets, 1. a. i. 1. numbers, highlight.js classes as ANSI colours). The text and the ANSI colours (links, code) are the terminal's own (the terminal part); where they are not known, white or black and VS Code's terminal colours, MIT, see LICENSE: src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts",
   "syntax": { "dark": "dark.tmTheme", "light": "light.tmTheme" },
+  "terminal": {
+    "dark": { "fg": "foreground", "strong-fg": "bold", "link": "bright-blue", "code-fg": "foreground", "quote-border": "dim foreground" },
+    "light": { "fg": "foreground", "strong-fg": "bold", "link": "blue", "code-fg": "foreground", "quote-border": "dim foreground" },
+    "syntax": {
+      "dark": { "#ffffff": "foreground", "#3b8eea": "bright-blue", "#11a8cd": "cyan", "#207b91": "dim cyan", "#0dbc79": "green", "#cd3131": "red", "#e5e510": "yellow", "#666666": "bright-black" },
+      "light": { "#000000": "foreground", "#0451a5": "blue", "#0598bc": "cyan", "#63bbd1": "dim cyan", "#107c10": "green", "#cd3131": "red", "#949800": "yellow", "#666666": "bright-black" }
+    }
+  },
   "dark": {
     "fg": "#ffffff",
     "muted": "#999999",
@@ -33,10 +41,10 @@
     "accent": "#d77757",
     "border": "#afafaf",
     "th-border": "#8a8a8a",
-    "inline-code-fg": "#5769f7",
+    "inline-code-fg": "#4c4cee",
     "inline-code-bg": "#00000000",
     "code-fg": "#000000",
-    "code-plain-fg": "#5769f7",
+    "code-plain-fg": "#4c4cee",
     "code-bg": "#00000000",
     "code-border": "#afafaf",
     "quote-bg": "#00000000",

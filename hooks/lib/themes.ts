@@ -11,8 +11,9 @@ export const isThemeName = (name: string) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test
 
 // `syntax`: the tmTheme file theme.json names for a mode, relative to the
 // theme folder; a mode it does not name uses the base theme's file.
+// `terminal`: it has a `terminal` part (colours of the terminal; theme.typ).
 export type ThemeSyntax = Partial<Record<(typeof MODES)[number], string>>
-export type ThemeInfo = { name: string; dir: string; isUser: boolean; title: string; description: string; syntax: ThemeSyntax }
+export type ThemeInfo = { name: string; dir: string; isUser: boolean; title: string; description: string; syntax: ThemeSyntax; terminal?: boolean }
 export type ThemeProblem = { name: string; dir: string; isUser: boolean; reason: string }
 
 // One theme folder from its theme.json text: usable, or why not.
@@ -40,7 +41,8 @@ export function themeEntry(name: string, dir: string, isUser: boolean, json: str
       syntax[mode] = file
     }
   }
-  return { name, dir, isUser, title: field('name') || name, description: field('description'), syntax }
+  const terminal = (data as Record<string, unknown>).terminal
+  return { name, dir, isUser, title: field('name') || name, description: field('description'), syntax, ...(terminal && typeof terminal === 'object' ? { terminal: true } : {}) }
 }
 
 // A tmTheme path in theme.json: relative to the theme folder and inside it.
@@ -157,6 +159,6 @@ export async function applyTheme($: EngineInterface, root: string, home: string,
   // has that name, so the stamp uses the built-in one.
   const builtIn = themes.get(BASE_THEME)
   const files = themeFiles(themes.get(chosen.name), builtIn?.isUser ? undefined : builtIn, root)
-  S.look = { name: chosen.name, dir: chosen.dir, stamp: await stampTheme($, files) }
+  S.look = { name: chosen.name, dir: chosen.dir, stamp: await stampTheme($, files), ...(themes.get(chosen.name)?.terminal ? { terminal: true } : {}) }
   return { themes, problems, chosen }
 }

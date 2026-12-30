@@ -89,6 +89,8 @@ export type Job = {
   // `/iui grid`: each text line on the terminal's row grid.
   grid: boolean
   themeDir: string
+  // The terminal's colours for the theme, as JSON ('' none; termColorsNow).
+  colors?: string
   env: Env
   // The folder relative images start from (a Markdown file's); else env.cwd.
   base?: string
@@ -107,7 +109,8 @@ export type Job = {
 }
 // The active theme: its name, folder, and the mtimes of its files and the
 // base theme's, which are part of every key.
-export type Look = { name: string; dir: string; stamp: string }
+// `terminal`: it takes colours of the terminal (theme.json's `terminal`).
+export type Look = { name: string; dir: string; stamp: string; terminal?: boolean }
 
 // Module state: lost on a hot reload, which is fine. The PNGs stay on disk
 // with a pages.json beside them, so a key compiled before is read back.
@@ -180,6 +183,10 @@ export const S = {
   settingRaw: '',
   host: null as HostMode | null,
   hostOs: '',
+  // The terminal's own colours as last read (terminals.ts TermColors; null:
+  // not known), and those the pictures are drawn with (termColorsNow).
+  hostColors: null as Record<string, string> | null,
+  colors: '',
   colorFgBg: '',
   termProgram: '',
   termName: '',
