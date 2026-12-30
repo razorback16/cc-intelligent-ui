@@ -119,7 +119,8 @@ Settings that you change are kept for later sessions.
 | `/iui editor` | Shows the editor setting and the editor in use |
 | `/iui editor auto` | Uses the first editor on the PATH: `code`, `code-insiders`, `codium`, `cursor`, `windsurf`, `zed`, `zeditor`, `subl`, `idea`, `webstorm`, `pycharm`, `goland`, `clion`, `rider`. With none, it uses the system default app. The default. See [Click a link, a file or a command](#click-a-link-a-file-or-a-command) |
 | `/iui editor <name>` | Uses this editor (for example `/iui editor cursor`). If it is not on the PATH, the mod uses the `auto` choice and the toast says so |
-| `/iui editor default` | Always uses the system default app. It does not use the line number |
+| `/iui editor default` | Always uses the system default app. It does not use the line number. On macOS, text and code open in the text editor |
+| `/iui editor open` | As `default`, but on macOS text and code files open in the default app of their type, for example your Markdown viewer for `.md`. See [System app](#click-a-link-a-file-or-a-command) |
 | `/iui editor <command>` | Uses your own command. Use `{path}`, `{line}` and `{column}` in it, for example `/iui editor nvim-qt +{line} {path}`. The mod splits it on spaces and runs it with no shell |
 | `/iui select` | Shows if picture select is on or off |
 | `/iui select on` / `off` | Drag over an answer to copy its text (on, the default). With `off`, a drag is Claude Code's own selection, which skips pictures from Claude Code 2.1.305. See [Picture select](#picture-select-claude-code-21298-or-newer) |
@@ -169,9 +170,10 @@ With picture select, the links, file paths, commands and code block copy buttons
 - **Drag** from a link, path or command to select text as usual.
 - If the open fails, the mod copies the target and the toast says so.
 - A path is live only when it is a regular file. A folder (for example an `.app`) or a symbolic link is not.
-- **System app.** With `/iui editor default`, or with `auto` and no editor on the PATH, only some file types open:
+- **System app.** With `/iui editor default` or `/iui editor open`, or with `auto` and no editor on the PATH, only some file types open:
   - Pictures and PDFs (`png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, `pdf`) open in their app (`open`, `xdg-open`).
   - Text and code files (`md`, `txt`, `json`, `ts`, `py` and the other types that Intelligent UI finds as paths) open in the text editor on macOS (`open -t`). On Linux, they open with `xdg-open`, but scripts (`sh`, `py`, `rb`, `pl`, `js` and similar), `html`, `xml` and `ipynb` files do not.
+  - With `/iui editor open` on macOS, text and code files open with a plain `open`, in the default app that you chose for their type. Scripts, `html`, `xml` and `ipynb` files still open in the text editor, because their default app can run them. If a type has no app, the text editor opens the file.
   - The mod does not open other files, because the system app can run some of them (for example `.command`, `.app`, `.webloc`, `.jar` or `.desktop`). It copies the path, and the toast says "copied the path (this file type does not open on click)".
   - An editor (`auto`, a name or your command) opens all file types as text.
 - The rows under the pictures (on the main screen, or with picture select off) show a file as a `file://` link only if it is a picture, a PDF or a text file that `xdg-open` opens. The terminal opens a `file://` link with the system app. Other files show as plain text with `·` before them, so a click on the row does not run them.

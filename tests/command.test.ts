@@ -144,6 +144,7 @@ const parses: [string, object][] = [
   ['editor auto', { kind: 'editor', editor: 'auto' }],
   ['editor Zed', { kind: 'editor', editor: 'zed' }],
   ['editor default', { kind: 'editor', editor: 'default' }],
+  ['editor Open', { kind: 'editor', editor: 'open' }],
   ['editor /Applications/MyEditor.app/Contents/MacOS/Editor', { kind: 'editor', editor: '/Applications/MyEditor.app/Contents/MacOS/Editor' }],
   ['editor Xedit', { kind: 'editor', editor: 'Xedit' }],
   ['editor mate', { kind: 'editor', editor: 'mate' }],
@@ -292,15 +293,15 @@ test('width, height and grid with no value show the setting and keep nothing', a
 
 test('editor completes auto, default and the editors; those on the PATH come first', () => {
   const rows = at('/iui editor')
-  expect(rows.slice(0, 3).map(r => r.text)).toEqual(['editor auto', 'editor default', 'editor code'])
-  expect(rows.map(r => r.label).slice(2)).toEqual(['code', 'code-insiders', 'codium', 'cursor', 'windsurf', 'zed', 'zeditor', 'subl', 'idea', 'webstorm', 'pycharm', 'goland', 'clion', 'rider'])
+  expect(rows.slice(0, 4).map(r => r.text)).toEqual(['editor auto', 'editor default', 'editor open', 'editor code'])
+  expect(rows.map(r => r.label).slice(3)).toEqual(['code', 'code-insiders', 'codium', 'cursor', 'windsurf', 'zed', 'zeditor', 'subl', 'idea', 'webstorm', 'pycharm', 'goland', 'clion', 'rider'])
   expect(rows[0]!.description).toBe('in use, the default: the first editor on the PATH')
   const found = { ...o, editor: 'zed', autoEditor: 'cursor', onPath: new Map([['cursor', '/b/cursor'], ['zed', '/b/zed']]) }
   const list = commandSuggestions('/iui editor ', '', 12, found)
-  expect(list.map(r => r.label).slice(0, 5)).toEqual(['auto', 'default', 'cursor', 'zed', 'code'])
+  expect(list.map(r => r.label).slice(0, 6)).toEqual(['auto', 'default', 'open', 'cursor', 'zed', 'code'])
   expect(list[0]!.description).toBe('the default: the first editor on the PATH, found cursor')
-  expect(list[3]!.description).toBe('in use')
-  expect(list[2]!.description).toBe('on the PATH')
+  expect(list[4]!.description).toBe('in use')
+  expect(list[3]!.description).toBe('on the PATH')
   expect(commandSuggestions('/iui editor z', 'z', 12, found).map(r => r.text)).toEqual(['zed', 'zeditor'])
   expect(at('/iui editor zed x')).toEqual([])
 })

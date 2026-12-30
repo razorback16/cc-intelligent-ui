@@ -55,7 +55,7 @@ import { drawPageField, pasteDir, pdfPagesOf, rowsAfter, sentOf, underRow, type 
 import { drawPreviews, filePreviews, forgetPaths, keepPaths, pathPaste, pathsOf, previewRetry, previewsOf, previewsUnder, sameNumbers, type Preview } from './lib/composer'
 import { checkUpdates, loadUpdates, updateLine, updateNotice, type UpdateState } from './lib/updates'
 import { nowMs, write, surf, save, copy, uiSelection, toast, sid, exec, delay } from './lib/api'
-import { detachedArgv, editorNow, OPEN_TIMEOUT_MS, openArgv, openedText, useName, type Use } from './lib/open'
+import { detachedArgv, editorNow, fallbackArgv, OPEN_TIMEOUT_MS, openArgv, openedText, useName, type Use } from './lib/open'
 import {
   currentPlan, decidePlan, decisionOf, drawAskLine, drawPlanResult, drawPlanUse, isPlanQuestion, planFileOf, planInputOf, planOf,
   planShownOf, PLAN_DRAW_WAIT_MS, scheduleClear, type PlanVerdict,
@@ -768,10 +768,16 @@ async function clickAt($: EngineInterface, d: Drawn & { job?: Job }, post: Selec
 // newer copy (or a new native selection) while it opened keeps the clipboard.
 async function openTarget($: EngineInterface, target: Target, surface: RenderSurface, turn: Turn) {
   const use: Use = target.kind === 'file' ? await editorNow($) : { kind: 'app' }
-  const argv = openArgv(target, { isMac: !!S.env?.isMac, use })
-  const got = argv ? await exec($, detachedArgv(argv), { timeoutMs: OPEN_TIMEOUT_MS }).catch(() => null) : null
-  if (S.debug) traceDebug($, `select: open ${argv?.join(' ') ?? 'none'} exit ${got ? got.exitCode : 'failed'}`)
-  if (got?.exitCode === 0) return void toast($, openedText(target, use))
+  const o = { isMac: !!S.env?.isMac, use }
+  const argv = openArgv(target, o)
+  const opened = async (argv: string[] | null) => {
+    const got = argv ? await exec($, detachedArgv(argv), { timeoutMs: OPEN_TIMEOUT_MS }).catch(() => null) : null
+    if (S.debug) traceDebug($, `select: open ${argv?.join(' ') ?? 'none'} exit ${got ? got.exitCode : 'failed'}`)
+    return got?.exitCode === 0
+  }
+  if (await opened(argv)) return void toast($, openedText(target, use))
+  const second = fallbackArgv(target, o)
+  if (second && (await opened(second))) return void toast($, openedText(target, use, true))
   // No argv for a file: the system app could run it (openArgv), so it only copies.
   const why = argv ? 'failed' : 'type'
   if (!(await claim(turn)) || !(await isNewest($, turn))) {
@@ -1119,7 +1125,7 @@ export const register: Register = on => {
       const use = await editorNow($)
       const head = asked.editor === undefined ? 'The editor for file paths is' : 'The editor for file paths is now'
       const missed = use.kind !== 'command' && use.missed ? ` ${use.missed} is not on the PATH, so a click uses ${useName(use)}.` : ''
-      return { text: `${head}: ${S.editor} (${useName(use)}).${missed} Use /iui editor auto (the default), /iui editor <name>, /iui editor default (the system app), or /iui editor <command with {path} {line} {column}>.` }
+      return { text: `${head}: ${S.editor} (${useName(use)}).${missed} Use /iui editor auto (the default), /iui editor <name>, /iui editor default (the system app), /iui editor open (the system app; on macOS, text in its type's default app), or /iui editor <command with {path} {line} {column}>.` }
     }
     if (asked.kind === 'updates') {
       await loadUpdates($)

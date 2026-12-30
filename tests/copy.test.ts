@@ -632,7 +632,7 @@ function world(
   const watchers: Child[] = []
   const w = {
     clock, files, compiles, queries, kills, watchers, vars, envSets,
-    ran: [] as string[][], spawned: [] as string[][], reads: [] as string[], opens: [] as string[][], openFails: false,
+    ran: [] as string[][], spawned: [] as string[][], reads: [] as string[], opens: [] as string[][], openFails: false as boolean | 'plain',
     clipboard: 'nothing yet', secret: false, readFails: false, count: 40, pastes: 0, copies: [] as string[], toasts: [] as string[], traces: [] as string[], logs: [] as string[],
     frames: [] as { path: string; old: string[]; png: Uint8Array }[], blits: [] as any[], writes: 0, selectionReads: 0,
     selection: undefined as { text: string; requestId?: string } | undefined,
@@ -743,7 +743,7 @@ function world(
     if (argv[0] === 'sh' && argv[2] === DETACH_SH && argv[4] === 'open') {
       w.opens.push(argv.slice(4))
       if (w.openGate) await w.openGate
-      return ok('', w.openFails ? 1 : 0)
+      return ok('', w.openFails === true || (w.openFails && argv[5] !== '-t') ? 1 : 0)
     }
     if (argv[0] === '/usr/bin/perl' && argv[2] === READ_PL) {
       w.pastes++
@@ -1961,6 +1961,32 @@ test('picture select: with the system app, a picture opens with a plain open', a
   await settle(w)
   expect(w.opens).toEqual([['open', '/w/src/shot.png']])
   expect(w.copies).toEqual([])
+})
+
+test('picture select: /iui editor open gives text to its default app; with no app for it, the text editor opens it', async ($, on) => {
+  const { w, ui } = await drawTargets($, on)
+  await $.command.run({ command: 'iui', args: 'editor open' } as any)
+  await click(ui, 8, 6)
+  await settle(w)
+  expect(w.opens).toEqual([['open', '/w/src/a.ts']])
+  expect(w.toasts).toContain('Intelligent UI: opened a.ts in the default app')
+  w.openFails = 'plain'
+  await click(ui, 8, 6)
+  await settle(w)
+  expect(w.opens.slice(1)).toEqual([['open', '/w/src/a.ts'], ['open', '-t', '/w/src/a.ts']])
+  expect(w.toasts).toContain('Intelligent UI: opened a.ts in the text editor')
+  expect(w.copies).toEqual([])
+})
+
+test('picture select: with /iui editor open, a file that no app opens is copied', async ($, on) => {
+  const { w, ui } = await drawTargets($, on)
+  await $.command.run({ command: 'iui', args: 'editor open' } as any)
+  w.openFails = true
+  await click(ui, 8, 6)
+  await settle(w)
+  expect(w.opens).toEqual([['open', '/w/src/a.ts'], ['open', '-t', '/w/src/a.ts']])
+  expect(w.copies).toEqual(['/w/src/a.ts'])
+  expect(w.toasts).toContain('Intelligent UI: could not open the file, so copied its path')
 })
 
 test('picture select: a folder (an .app) is no file target: a click opens nothing and copies its code text', async ($, on) => {

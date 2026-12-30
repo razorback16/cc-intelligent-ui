@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import {
-  autoOf, DETACH_SH, detachedArgv, editorNow, EDITOR_NAMES, extOf, findAuto, findOnPath, openArgv, openedText, opensPlain, parseEditor, pathsOf, useOf, type Use,
+  autoOf, DETACH_SH, detachedArgv, editorNow, EDITOR_NAMES, extOf, fallbackArgv, findAuto, findOnPath, openArgv, openedText, opensPlain, parseEditor, pathsOf, useOf, type Use,
 } from '../hooks/lib/open'
 import type { Target } from '../hooks/lib/targets'
 import { S } from '../hooks/lib/state'
@@ -85,6 +85,26 @@ test('on Linux xdg-open does not open scripts, notebooks or web pages (an app ma
   }
 })
 
+test('/iui editor open: on macOS a plain open for text that runs nothing, open -t for scripts and as the fallback; Linux as default', () => {
+  const plain: Use = { kind: 'app', plain: true }
+  const second = (path: string, use: Use, isMac = true) => fallbackArgv(at(path), { isMac, use })
+  for (const path of ['/w/README.md', '/w/a.ts', '/w/a.txt', '/w/x.log', '/w/a.jsx', '/w/a.typ']) {
+    expect(argv(at(path), plain)).toEqual(['open', path])
+    expect(second(path, plain)).toEqual(['open', '-t', path])
+    expect(argv(at(path), plain, false)).toEqual(['xdg-open', path])
+    expect(second(path, plain, false)).toBe(null)
+    expect(second(path, APP)).toBe(null)
+  }
+  for (const path of ['/w/a.sh', '/w/a.py', '/w/a.js', '/w/a.html', '/w/a.ipynb', '/w/a.exs']) expect(argv(at(path), plain)).toEqual(['open', '-t', path])
+  expect(argv(at('/w/a.png'), plain)).toEqual(['open', '/w/a.png'])
+  expect(second('/w/a.png', plain)).toBe(null)
+  for (const path of RUN) {
+    expect(argv(at(path), plain)).toBe(null)
+    expect(second(path, plain)).toBe(null)
+  }
+  expect(fallbackArgv({ kind: 'web', href: 'https://x.dev' }, { isMac: true, use: plain })).toBe(null)
+})
+
 test('an editor takes any file as an argument: a .command opens in it as text', () => {
   expect(argv(at('/w/scripts/setup.command'), known('code'))).toEqual(['/bin/code', '-g', '/w/scripts/setup.command'])
   expect(argv(at('/w/setup'), { kind: 'command', words: ['hx', '{path}'], bin: '/bin/hx' }, false)).toEqual(['/bin/hx', '/w/setup'])
@@ -124,6 +144,7 @@ test('the setting: auto (also empty), default, a known editor, or a command with
   expect(parseEditor('auto')).toEqual({ kind: 'auto' })
   expect(parseEditor('  ')).toEqual({ kind: 'auto' })
   expect(parseEditor('default')).toEqual({ kind: 'default' })
+  expect(parseEditor('open')).toEqual({ kind: 'open' })
   expect(parseEditor(' zed ')).toEqual({ kind: 'known', name: 'zed' })
   expect(parseEditor('nvim-qt  +{line} {path}')).toEqual({ kind: 'command', words: ['nvim-qt', '+{line}', '{path}'] })
   // One word that is no known editor: a command that takes the path.
@@ -227,6 +248,8 @@ test('the program now, for each setting', async () => {
   expect(await editorNow(w.$)).toEqual({ kind: 'command', words: ['hx', '-g', '{path}'], bin: '/l/hx' })
   S.editor = 'default'
   expect(await editorNow(w.$)).toEqual({ kind: 'app' })
+  S.editor = 'open'
+  expect(await editorNow(w.$)).toEqual({ kind: 'app', plain: true })
   // A setting that is none: auto.
   S.editor = 'hx +{line}'
   expect(await editorNow(w.$)).toEqual({ kind: 'known', name: 'zed', bin: '/l/zed' })
