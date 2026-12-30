@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { compile, forgetTouches, probePage, rootPathOf, STAGE_SH, stageArgs, svgLinksOf } from '../hooks/lib/typst'
+import { compile, forgetTouches, pageTooBig, probePage, rootPathOf, STAGE_SH, stageArgs, svgLinksOf } from '../hooks/lib/typst'
 import { DEFAULT_METRICS, leanDirs, type Env, type Job } from '../hooks/lib/state'
 import { DEFAULT_CELL } from '../hooks/lib/settings'
 
@@ -182,5 +182,87 @@ test('an allowed SVG gets the images it links to in the run folder', async () =>
   const h = host({ exists: ['/w/s.svg'], files: { '/w/s.svg': '<svg><image href="pic.png"/></svg>' } })
   await compile(h.$, jobOf('![s](s.svg)'))
   expect(stages(h)[0]!.argv.slice(8)).toEqual(['/w/s.svg', '/w/pic.png'])
+  reset()
+})
+
+const pngHeader = (w: number, h: number) => {
+  const u32 = (n: number) => [24, 16, 8, 0].map(s => ((n >>> s) & 0xff).toString(16).padStart(2, '0')).join(' ')
+  return `89 50 4e 47 0d 0a 1a 0a 00 00 00 0d 49 48 44 52 ${u32(w)} ${u32(h)}`
+}
+
+test('pageTooBig flags pages over MAX_IMAGE_ROWS, HERDR_MAX_PAGE_BYTES under herdr, and INLINE_MAX_SIDE over ssh', () => {
+  expect(pageTooBig({ width: 3232, height: 1836, rows: 54 }, { herdr: true })).toBe(true)
+  expect(pageTooBig({ width: 3232, height: 884, rows: 26 }, { herdr: true })).toBe(false)
+  expect(pageTooBig({ width: 3232, height: 1836, rows: 54 }, { herdr: false })).toBe(false)
+  expect(pageTooBig({ width: 1000, height: 4097, rows: 120 }, { inline: true })).toBe(true)
+  expect(pageTooBig({ width: 1000, height: 4096, rows: 120 }, { inline: true })).toBe(false)
+  expect(pageTooBig({ width: 100, height: 100, rows: 256 }, {})).toBe(true)
+})
+
+test('under herdr, a compiled page over HERDR_MAX_PAGE_BYTES triggers a split retry and invalidates an oversized cache hit', async () => {
+  reset()
+  const files = new Map<string, string>()
+  const headers: Record<string, string> = {
+    'a-1.png': pngHeader(3232, 1836),
+    'c-1.png': pngHeader(3232, 918),
+    'c-2.png': pngHeader(3232, 918),
+  }
+  let listed = ['a-1.png']
+  const typst: string[][] = []
+  const $ = {
+    fs: {
+      read: async (path: string) => {
+        if (!files.has(path)) throw new Error('ENOENT')
+        return files.get(path)!
+      },
+      write: async (path: string, text: string) => { files.set(path, text) },
+      exists: async () => false,
+      list: async () => listed.map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })),
+    },
+    process: {
+      run: async (argv: string[]) => {
+        if (argv.join(' ').includes('od -An')) {
+          const out = argv.filter(a => a.endsWith('.png')).map(a => `${headers[a.split('/').pop()!] ?? HEAD}\n@\n`).join('')
+          return { exitCode: 0, stdout: out, stderr: '' }
+        }
+        return { exitCode: 0, stdout: '', stderr: '' }
+      },
+      spawn: (request: { argv: string[] }) => {
+        const argv = request.argv.slice(4)
+        typst.push(argv)
+        if (argv.some(a => /\/c-/.test(a))) listed = ['c-1.png', 'c-2.png']
+        return (async function* () {
+          yield { stream: 'stdout' as const, text: '4242\n' }
+          return { code: 0, signal: null }
+        })()
+      },
+    },
+    clock: { after: () => ({ cancel() {} }) },
+  } as any
+
+  const herdrJob: Job = {
+    ...jobOf('Paragraph one.\n\nParagraph two.'),
+    columns: 202,
+    cell: { width: 16, height: 34 },
+    env: { ...env, herdr: true },
+  }
+  const result = await compile($, herdrJob)
+  expect(typeof result).toBe('object')
+  if (typeof result === 'object') {
+    expect(result.pages.length).toBe(2)
+    expect(result.pages.every(p => p.width * p.height * 4 <= 16 * 1024 * 1024)).toBe(true)
+  }
+  expect(typst.length).toBe(2)
+
+  // A cached pages.json containing an oversized herdr page is ignored and recompiled.
+  listed = ['a-1.png']
+  files.set(`/c/${herdrJob.key}/pages.json`, JSON.stringify({
+    pages: [{ file: `/c/${herdrJob.key}/a-1.png`, width: 3232, height: 1836, alt: 'big', columns: 202, rows: 54 }],
+    bulletRow: 0,
+  }))
+  const recompiled = await compile($, herdrJob)
+  expect(typeof recompiled).toBe('object')
+  if (typeof recompiled === 'object') expect(recompiled.pages.length).toBe(2)
+  expect(typst.length).toBe(4)
   reset()
 })
