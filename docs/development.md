@@ -15,6 +15,7 @@ sh tests/fonts-sh-test.sh      # copying a font out of a terminal program
 sh tests/bold-sh-test.sh       # fake bold with real Typst and Monaco (skips with no Monaco)
 sh tests/code-sh-test.sh       # code blocks: width, header, copy button, row grid (skips with no typst)
 sh tests/html-sh-test.sh       # Markdown and HTML forms of one thing draw the same (skips with no typst)
+sh tests/long-sh-test.sh       # a copy gets each word of a very long line (skips with no typst)
 sh tests/root-sh-test.sh       # the Typst root: answer code reads no other file (compiles skip with no typst)
 sh tests/fill-sh-test.sh       # the paste preview root: only fill.typ and the image (compiles skip with no typst)
 sh tests/check-sh-test.sh      # the skill's check.sh: private cache, no other file read (skips with no Typst 0.15)

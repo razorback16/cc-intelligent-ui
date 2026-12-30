@@ -633,6 +633,10 @@
       box({ mark("w", t: t, w: size.width / 1pt, h: size.height / 1pt, ..tags); it })
     }
   }
+  // Typst stops at 512 matches in one text (a copy then gets no words): a
+  // long text is cut at spaces (not over a line break: a mark can follow it),
+  // and the h ends each part's count.
+  show regex("[^\\n]{400,}?[^\\S\\n]"): it => { it; h(0pt) }
   // A code line: a zero-size box at its start (its y is the baseline). An
   // empty line has none: a box would give it a height.
   show raw.line: it => context if not in-code(text.costs) or it.text == "" { it } else {
