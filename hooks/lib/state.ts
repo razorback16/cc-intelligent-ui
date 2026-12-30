@@ -161,6 +161,8 @@ export const S = {
   // Code's version ('' not known), read in setUp.
   select: true,
   engine: '',
+  // Claude Code shows image thumbnails in fullscreen here (hasThumbsIn), set in setUp.
+  hasThumbs: false,
   // `/iui editor`: what a click on a file opens it in (open.ts: parseEditor),
   // `auto` by default; the known editor `auto` found (null: not looked up
   // yet; '': none); and the paths of programs on the PATH by name ('': none).

@@ -51,8 +51,8 @@ lines() {
   perl -MJSON::PP -e 'my $marks = shift;
     my @h = map { open my $f, "<:raw", $_; read $f, my $b, 24; (unpack "x20 N", $b) / 10 } sort { ($a =~ /(\d+)\.png$/)[0] <=> ($b =~ /(\d+)\.png$/)[0] } @ARGV;
     my @off = (0); push @off, $off[-1] + $_ for @h;
-    local $/; open my $m, "<", $marks; my @m = @{decode_json(<$m>)}; my %seen;
-    for my $x (grep { $_->{k} eq "w" or $_->{k} eq "c" } @m) { my $y = $x->{y} + $off[$x->{p} - 1]; next if $seen{sprintf "%.0f", $y}++; printf "%.2f %d %.2f %s\n", $y, $x->{p}, $x->{y}, $x->{k} eq "c" ? "code" : $x->{t} }' "$1.marks" "$1".*.png > "$1.lines"
+    local $/; open my $m, "<", $marks; my @m = @{decode_json(<$m>)}; my @seen;
+    for my $x (grep { $_->{k} eq "w" or $_->{k} eq "c" } @m) { my $y = $x->{y} + $off[$x->{p} - 1]; next if grep { abs($_ - $y) < 1 } @seen; push @seen, $y; printf "%.2f %d %.2f %s\n", $y, $x->{p}, $x->{y}, $x->{k} eq "c" ? "code" : $x->{t} }' "$1.marks" "$1".*.png > "$1.lines"
   ok
 }
 # Compares the lines of $1-one and $1-cut (row $2, grid $3): the same

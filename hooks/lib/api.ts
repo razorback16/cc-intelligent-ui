@@ -16,6 +16,8 @@ import type {
 // The environment variables the mod reads. `$.env.get` takes a literal name
 // (the validator lists them), so getenv has one call per name.
 export type EnvName =
+  | 'CLAUDE_CODE_IMAGE_THUMBNAILS' | 'CLAUDE_CODE_USE_ANTHROPIC_AWS' | 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD' | 'CLAUDE_CODE_USE_BEDROCK'
+  | 'CLAUDE_CODE_USE_FOUNDRY' | 'CLAUDE_CODE_USE_MANTLE' | 'CLAUDE_CODE_USE_VERTEX' | 'DISABLE_GROWTHBOOK' | 'DISABLE_TELEMETRY' | 'DO_NOT_TRACK'
   | 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC' | 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES' | 'CLAUDE_CODE_SESSION_KIND' | 'CLAUDE_CODE_TMPDIR'
   | 'CMUX_SOCKET_PATH' | 'CMUX_SURFACE_ID' | 'CMUX_WORKSPACE_ID' | 'COLORFGBG' | 'DISABLE_AUTOUPDATER' | 'DISABLE_UPDATES' | 'DISPLAY'
   | 'GHOSTTY_BIN_DIR' | 'GHOSTTY_RESOURCES_DIR' | 'HERDR_ENV' | 'HOME'
@@ -51,6 +53,16 @@ export function getenv($: EngineInterface, name: EnvName): Promise<string | unde
   switch (name) {
     case 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': return $.env.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC')
     case 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES': return $.env.get('CLAUDE_CODE_FORCE_TERMINAL_IMAGES')
+    case 'CLAUDE_CODE_IMAGE_THUMBNAILS': return $.env.get('CLAUDE_CODE_IMAGE_THUMBNAILS')
+    case 'CLAUDE_CODE_USE_ANTHROPIC_AWS': return $.env.get('CLAUDE_CODE_USE_ANTHROPIC_AWS')
+    case 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD': return $.env.get('CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD')
+    case 'CLAUDE_CODE_USE_BEDROCK': return $.env.get('CLAUDE_CODE_USE_BEDROCK')
+    case 'CLAUDE_CODE_USE_FOUNDRY': return $.env.get('CLAUDE_CODE_USE_FOUNDRY')
+    case 'CLAUDE_CODE_USE_MANTLE': return $.env.get('CLAUDE_CODE_USE_MANTLE')
+    case 'CLAUDE_CODE_USE_VERTEX': return $.env.get('CLAUDE_CODE_USE_VERTEX')
+    case 'DISABLE_GROWTHBOOK': return $.env.get('DISABLE_GROWTHBOOK')
+    case 'DISABLE_TELEMETRY': return $.env.get('DISABLE_TELEMETRY')
+    case 'DO_NOT_TRACK': return $.env.get('DO_NOT_TRACK')
     case 'CLAUDE_CODE_SESSION_KIND': return $.env.get('CLAUDE_CODE_SESSION_KIND')
     case 'CLAUDE_CODE_TMPDIR': return $.env.get('CLAUDE_CODE_TMPDIR')
     case 'CMUX_SOCKET_PATH': return $.env.get('CMUX_SOCKET_PATH')

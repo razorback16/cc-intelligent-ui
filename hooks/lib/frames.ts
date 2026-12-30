@@ -3,7 +3,7 @@
 // made at once (framesOf) or in steps (framesSteps, for pagecache.ts).
 // Pure: no hooks call here.
 import type { IuiTheme } from '../../types'
-import { chunk, concat, decodeSteps, deflatePiece, headOf, tailOf, type Piece, type Rgba } from './png'
+import { chunk, concat, decodeSteps, headOf, pixelPiece, pixelsOf, tailOf, type Piece, type Rgba } from './png'
 import type { SelRow } from './select'
 import { reverseBands } from './flip'
 
@@ -23,31 +23,44 @@ export function edgesOf(px: number, cells: number): number[] {
 // One channel of a page pixel of alpha `a` over the opaque colour channel `c`.
 export const over = (p: number, a: number, c: number) => Math.floor((p * a + c * (255 - a) + 127) / 255)
 
-// Pixel rows y0 to y1 (exclusive) of `img` as PNG scanlines (filter 0),
-// pixels x0 to x1 (exclusive) over the colour.
-export function bandOf(img: Rgba, y0: number, y1: number, x0: number, x1: number, color: Rgb): Uint8Array {
-  const stride = img.width * 4
-  const out = new Uint8Array((y1 - y0) * (stride + 1))
+// The pixels of rows y0 to y1 (exclusive) of `img`, those from x0 to x1
+// (exclusive) over the colour. A pixel like the last one, and a row like the
+// one above it, are not mixed again.
+export function bandOf(img: Rgba, y0: number, y1: number, x0: number, x1: number, color: Rgb): Int32Array {
+  const { width } = img
+  const px = pixelsOf(img.data)
+  const out = px.slice(y0 * width, y1 * width)
+  if (x1 <= x0) return out
   const [r, g, b] = color
-  for (let y = y0; y < y1; y++) {
-    const o = (y - y0) * (stride + 1) + 1
-    out.set(img.data.subarray(y * stride, (y + 1) * stride), o)
-    for (let p = o + x0 * 4, end = o + x1 * 4; p < end; p += 4) {
-      const a = out[p + 3]!
-      if (a === 255) continue
-      out[p] = over(out[p]!, a, r)
-      out[p + 1] = over(out[p + 1]!, a, g)
-      out[p + 2] = over(out[p + 2]!, a, b)
-      out[p + 3] = 255
+  let from = 0
+  let to = 0
+  // The row above, as it is in the page.
+  let above: Int32Array | null = null
+  for (let y = 0; y < y1 - y0; y++) {
+    const o = y * width
+    const row = px.subarray((y0 + y) * width, (y0 + y + 1) * width)
+    let x = x0
+    if (above) while (x < x1 && row[x] === above[x]) x++
+    // The start of the row that is the same as above.
+    if (x > x0) out.copyWithin(o + x0, o - width + x0, o - width + x)
+    for (; x < x1; x++) {
+      const p = row[x]!
+      if (p !== from) {
+        const a = p >>> 24
+        from = p
+        to = a === 255 ? p : over(p & 255, a, r) | (over((p >>> 8) & 255, a, g) << 8) | (over((p >>> 16) & 255, a, b) << 16) | (255 << 24)
+      } else if (!to) to = r | (g << 8) | (b << 16) | (255 << 24)
+      out[o + x] = to
     }
+    above = row
   }
   return out
 }
 
 // A piece with its IDAT chunk (the CRC is made once).
 export type Chunked = { piece: Piece; chunk: Uint8Array }
-const chunked = (raw: Uint8Array, line: number): Chunked => {
-  const piece = deflatePiece(raw, 4, line)
+const chunked = (px: Int32Array, width: number): Chunked => {
+  const piece = pixelPiece(px, width)
   return { piece, chunk: chunk('IDAT', piece.bytes) }
 }
 
@@ -75,9 +88,12 @@ export function* framesSteps(png: Uint8Array, box: { columns: number; rows: numb
   const flip = !!box.flip && reverseBands(img, box.rows)
   const f = yield* framesFrom(img, box, color, flip)
   yield f
-  const line = img.width * 4 + 1
   for (let r = 0; r < box.rows; r++) {
-    f.tint[r] ??= chunked(bandOf(img, f.ys[r]!, f.ys[r + 1]!, 0, img.width, color), line)
+    if (!f.tint[r]) {
+      const band = bandOf(img, f.ys[r]!, f.ys[r + 1]!, 0, img.width, color)
+      yield
+      f.tint[r] ??= chunked(band, img.width)
+    }
     yield
   }
   return f
@@ -86,10 +102,9 @@ export function* framesSteps(png: Uint8Array, box: { columns: number; rows: numb
 function* framesFrom(img: Rgba, box: { columns: number; rows: number }, color: Rgb, flip = false): Generator<undefined, Frames, void> {
   const xs = edgesOf(img.width, box.columns)
   const ys = edgesOf(img.height, box.rows)
-  const line = img.width * 4 + 1
   const plain: Chunked[] = []
   for (let r = 0; r < box.rows; r++) {
-    plain.push(chunked(bandOf(img, ys[r]!, ys[r + 1]!, 0, 0, color), line))
+    plain.push(chunked(bandOf(img, ys[r]!, ys[r + 1]!, 0, 0, color), img.width))
     yield
   }
   return { img, xs, ys, color, head: headOf(img.width, img.height), plain, tint: [], ...(flip ? { flip } : {}) }
@@ -110,7 +125,6 @@ export function frameOf(f: Frames, rows: readonly SelRow[]): Uint8Array {
 // The same, making tinted rows for `budgetMs` at most (one at least);
 // `isWhole` false when a selected row is drawn plain for now.
 export function frameNow(f: Frames, rows: readonly SelRow[], budgetMs = TINT_MS, now = () => performance.now()): { png: Uint8Array; isWhole: boolean } {
-  const line = f.img.width * 4 + 1
   const columns = f.xs.length - 1
   const at = new Map(rows.map(r => [r.row, r]))
   const t0 = now()
@@ -128,9 +142,9 @@ export function frameNow(f: Frames, rows: readonly SelRow[], budgetMs = TINT_MS,
         return plain
       }
       made++
-      return (f.tint[r] = chunked(bandOf(f.img, y0, y1, 0, f.img.width, f.color), line))
+      return (f.tint[r] = chunked(bandOf(f.img, y0, y1, 0, f.img.width, f.color), f.img.width))
     }
-    return chunked(bandOf(f.img, y0, y1, f.xs[Math.max(0, sel.x0)]!, f.xs[Math.min(columns, sel.x1 + 1)]!, f.color), line)
+    return chunked(bandOf(f.img, y0, y1, f.xs[Math.max(0, sel.x0)]!, f.xs[Math.min(columns, sel.x1 + 1)]!, f.color), f.img.width)
   })
   if (f.flip) parts.reverse()
   return { png: concat([f.head, ...parts.map(p => p.chunk), tailOf(parts.map(p => p.piece))]), isWhole }

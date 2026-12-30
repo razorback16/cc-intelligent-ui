@@ -9,7 +9,7 @@ import {
 import { DEFAULT_METRICS, refresh, S, settingsSet, type Env } from './state'
 import { OSC11_TRIES, resolveMode, settingOf } from './mode'
 import { isItermIn } from './terminals'
-import { canDrawIn, inlineOf, isHerdrIn, isSet, needsSetup } from './terminal'
+import { canDrawIn, hasThumbsIn, inlineOf, isHerdrIn, isSet, needsSetup, THUMBS_OFF_NAMES } from './terminal'
 import { claudeTmpOf } from './images'
 import { applyTheme } from './themes'
 import { parseEditor } from './open'
@@ -131,6 +131,17 @@ export function setUp($: EngineInterface): Promise<Env> {
     if (!settingsSet.has('editor')) S.editor = typeof editor === 'string' && parseEditor(editor) ? editor : 'auto'
     // An engine with no version call is older than picture select.
     S.engine = await Promise.resolve().then(() => ver($)).then(v => v.base ?? v.version, () => '')
+    let thumbsOff = false
+    for (const name of THUMBS_OFF_NAMES) thumbsOff ||= isSet(await getenv($, name))
+    S.hasThumbs = hasThumbsIn({
+      version: S.engine,
+      variable: await getenv($, 'CLAUDE_CODE_IMAGE_THUMBNAILS'),
+      draws: canDraw,
+      engineForced: isSet(await getenv($, 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES')),
+      tmux: !!(await getenv($, 'TMUX')) || !!(await getenv($, 'STY')) || /^tmux|^screen/i.test(term),
+      background: (await getenv($, 'CLAUDE_CODE_SESSION_KIND')) === 'bg',
+      off: thumbsOff,
+    })
     if (enabled === false && !settingsSet.has('enabled')) {
       S.isOff = true
       watchHost($)

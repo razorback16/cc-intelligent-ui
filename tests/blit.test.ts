@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { bandOf, edgesOf, endFold, foldNew, frameOf, framesOf, over, pokeFold, rgbOf, selectColor, sigOf, startFold } from '../hooks/lib/blit'
 import { framesSteps } from '../hooks/lib/frames'
 import {
-  adler32, adlerJoin, chunk, concat, crc32, DECODE_STEP, decodePng, decodeSteps, deflatePiece, fromBase64, headOf, inflate, Inflater, pngParts, tailOf, type Rgba,
+  adler32, adlerJoin, chunk, concat, crc32, DECODE_STEP, decodePng, decodeSteps, fromBase64, headOf, inflate, Inflater, pixelPiece, pixelsOf, pngParts, tailOf, type Rgba,
 } from '../hooks/lib/png'
 
 // ---- PNG ---------------------------------------------------------------------------
@@ -63,9 +63,9 @@ test('the checksums: CRC-32 and Adler-32 as zlib makes them; two Adler-32 runs j
 test('deflate pieces join into one stream: each alone, ended on a byte, inflated as they were', () => {
   const line = 4 * 50 + 1
   const raws = [0, 1, 2].map(k => new Uint8Array(line * 3).map((_, i) => (i % line === 0 ? 0 : i % 7 < 3 ? 9 : (i * k) & 255)))
-  const pieces = raws.map(raw => deflatePiece(raw, 4, line))
+  const pieces = raws.map(raw => pixelPiece(pixelsOf(raw.filter((_, i) => i % line)), 50))
   // Long runs come out small.
-  expect(deflatePiece(new Uint8Array(line * 30), 4, line).bytes.length).toBeLessThan(line)
+  expect(pixelPiece(new Int32Array(50 * 30), 50).bytes.length).toBeLessThan(line)
   const stream = concat([Uint8Array.of(0x78, 0x01), ...pieces.map(p => p.bytes), Uint8Array.of(0x03, 0x00)])
   const out = new Uint8Array(line * 9)
   expect(inflate(stream, out)).toBe(out.length)
@@ -105,10 +105,9 @@ function storedPng(width: number, height: number, channels: number, at: (x: numb
 
 // A 50 x 12 RGBA PNG of one piece (fixed Huffman blocks), as frames are.
 const FIXED_PNG = (() => {
-  const line = 50 * 4 + 1
-  const raw = new Uint8Array(12 * line)
-  for (let y = 0; y < 12; y++) for (let x = 0; x < 50; x++) raw.set(pixelOf(x >> 2, y), y * line + 1 + x * 4)
-  const piece = deflatePiece(raw, 4, line)
+  const data = new Uint8Array(12 * 50 * 4)
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 50; x++) data.set(pixelOf(x >> 2, y), (y * 50 + x) * 4)
+  const piece = pixelPiece(pixelsOf(data), 50)
   return concat([headOf(50, 12), chunk('IDAT', piece.bytes), tailOf([piece])])
 })()
 
@@ -241,12 +240,11 @@ test('a frame with no rows selected is the page as it is (a clear)', () => {
   expect(f.tint[0]).toBe(undefined)
 })
 
-test('a band is the rows as filter-0 scanlines, its pixels from x0 to x1 over the colour', () => {
-  const band = bandOf(SMALL, 1, 3, 2, 4, COLOR)
-  expect(band.length).toBe(2 * 33)
-  expect(band[0]).toBe(0)
-  expect([...band.subarray(1, 9)]).toEqual([...SMALL.data.subarray(32, 40)])
-  expect([...band.subarray(9, 13)]).toEqual([over(20, 128, 0x26), over(20, 128, 0x4f), over(200, 128, 0x78), 255])
+test('a band is the pixels of the rows, those from x0 to x1 over the colour', () => {
+  const band = new Uint8Array(bandOf(SMALL, 1, 3, 2, 4, COLOR).buffer)
+  expect(band.length).toBe(2 * 32)
+  expect([...band.subarray(0, 8)]).toEqual([...SMALL.data.subarray(32, 40)])
+  expect([...band.subarray(8, 12)]).toEqual([over(20, 128, 0x26), over(20, 128, 0x4f), over(200, 128, 0x78), 255])
 })
 
 test('a frame is a PNG whose head and tail are its own: the right size, the Adler-32 of all its rows', () => {
@@ -254,7 +252,8 @@ test('a frame is a PNG whose head and tail are its own: the right size, the Adle
   expect([...f.head.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
   expect(headOf(8, 4)).toEqual(f.head)
   const tail = tailOf(f.plain.map(p => p.piece))
-  const all = concat([bandOf(SMALL, 0, 2, 0, 0, COLOR), bandOf(SMALL, 2, 4, 0, 0, COLOR)])
+  // Its scanlines: a filter byte of 0, then the row's pixels.
+  const all = concat([0, 1, 2, 3].flatMap(y => [Uint8Array.of(0), SMALL.data.subarray(y * 32, (y + 1) * 32)]))
   const adler = tail.subarray(10, 14)
   expect(((adler[0]! << 24) | (adler[1]! << 16) | (adler[2]! << 8) | adler[3]!) >>> 0).toBe(adler32(all))
 })

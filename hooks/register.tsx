@@ -49,7 +49,7 @@ import { pagesOf, type Drawing } from './lib/answer'
 import { clipboardNow, clipboardRead, clipWatchArgs, clipWayReady, hintText } from './lib/clipboard'
 import { setUp } from './lib/env'
 import { frameFor, noteView, stopWatch, watchFrame, watchState } from './lib/frame'
-import { herdrText, isFlipHere, roomColumns } from './lib/terminal'
+import { herdrText, isFlipHere, roomColumns, showsThumbs } from './lib/terminal'
 import { onScreenOf, pastedNumbers, readFiles, sentFiles } from './lib/images'
 import { drawPageField, pasteDir, pdfPagesOf, rowsAfter, sentOf, underRow, type Under } from './lib/pictures'
 import { drawPreviews, filePreviews, forgetPaths, keepPaths, pathPaste, pathsOf, previewRetry, previewsOf, previewsUnder, sameNumbers, type Preview } from './lib/composer'
@@ -139,6 +139,13 @@ async function pictureEnv($: EngineInterface, e: { viewport?: RenderViewport }):
   return S.env.canDraw ? { env: S.env, done: now } : null
 }
 
+// The same for the previews of pasted and read images: null too where Claude
+// Code shows those images itself.
+async function previewEnv($: EngineInterface, e: { viewport?: RenderViewport }) {
+  const ready = await pictureEnv($, e)
+  return showsThumbs() ? null : ready
+}
+
 // Once a session, where pictures draw on the main screen: fullscreen gives
 // picture select (a mouse drag over a picture copies its text).
 function tellFullscreen($: EngineInterface) {
@@ -177,9 +184,9 @@ function noteDraft($: EngineInterface, text: string): number[] {
 
 // New image marks of a paste: those with no file are a pasted path, whose
 // file the clipboard names (composer.tsx pathPaste); the band draws again
-// once one is found. Only while pictures draw here (not over ssh).
+// once one is found. Only while the mod's previews draw here (not over ssh).
 function pastedPaths($: EngineInterface, fresh: number[]) {
-  const envOf = async () => ((await read($, isOn)) && S.env?.canDraw && !S.isRemote ? S.env : null)
+  const envOf = async () => ((await read($, isOn)) && S.env?.canDraw && !S.isRemote && !showsThumbs() ? S.env : null)
   void pathPaste($, fresh, envOf)
     .then(found => (found ? update($, draft, ns => [...ns]) : undefined))
     .catch(() => undefined)
@@ -1176,7 +1183,7 @@ export const register: Register = on => {
       // In herdr: its version, the terminal it runs in and where that came from (and flip mode).
       const herdr = S.isHerdr ? `terminal ${herdrText(S.herdrVersion, S.herdrHost, S.herdrClient ? (S.herdrBy === 'front' ? 'front' : 'client') : 'server', isFlipHere(ready))}: ` : ''
       await clipWayReady()
-      const auto = `Picture select: ${selectState()}\n/iui grab hint: ${hintOf(state === 'on')}`
+      const auto = `Pasted and read images: ${showsThumbs() ? 'shown by Claude Code' : ready.canDraw ? 'shown by Intelligent UI' : 'not shown'}\nPicture select: ${selectState()}\n/iui grab hint: ${hintOf(state === 'on')}`
       const updates = `Update checks: ${updateLine(await updateState($))}`
       return { text: `Intelligent UI is ${state}, theme ${theme}, ${modeLine(S.theme, S.setting, S.settingRaw, S.host)}, text size ${S.size}%, width ${widthText(S.width)}, image and drawing height ${heightText(S.height)}, row grid ${S.grid ? 'on' : 'off'}, picture select ${S.select ? 'on' : 'off'}, ${font}. ${typst}; ${herdr}${terminal}.\n${auto}\n${updates}` }
     }
@@ -1377,7 +1384,7 @@ export const register: Register = on => {
     if (!files.length) return next(e)
     let lines: Preview[][] = []
     try {
-      const ready = await pictureEnv($, e)
+      const ready = await previewEnv($, e)
       const mine = memberOf(filled, e)
       if (ready) await read($, mine)
       const k = { text: files.join('\n'), extra: '', stamp: ready ? stampOf(ready, e.viewport) : '', onScreen: undefined }
@@ -1420,7 +1427,7 @@ export const register: Register = on => {
     if (!numbers.length) return next(e)
     let lines: Preview[][] = []
     try {
-      const ready = await pictureEnv($, e)
+      const ready = await previewEnv($, e)
       const mine = memberOf(filled, e)
       if (ready) await read($, mine)
       const k = { text: e.props.text, extra: '', stamp: ready ? stampOf(ready, e.viewport) : '', onScreen: undefined }
@@ -1454,7 +1461,7 @@ export const register: Register = on => {
     try {
       const numbers = await read($, draft)
       if (!numbers.length) drafts.delete('draft')
-      const ready = numbers.length ? await pictureEnv($, e) : null
+      const ready = numbers.length ? await previewEnv($, e) : null
       if (ready) {
         // The paste folder in the key: a new session (/clear) numbers from #1 again.
         const dir = await pasteDir($, ready.env)

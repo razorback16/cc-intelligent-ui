@@ -11,7 +11,7 @@
 // reverse order (frames.ts).
 import type { EngineInterface } from 'claude-code'
 
-import { chunk, concat, decodeSteps, deflatePiece, fromBase64, headOf, tailOf, toBase64, type Piece, type Rgba } from './png'
+import { chunk, concat, decodeSteps, fromBase64, headOf, pixelPiece, pixelsOf, tailOf, toBase64, type Piece, type Rgba } from './png'
 import { delay, cat, exec, nowMs } from './api'
 
 // The source rows herdr places for row k of a picture `height` pixels tall drawn `rows` rows tall.
@@ -78,15 +78,11 @@ const PIECE_ROWS = 16
 
 // A picture as an RGBA PNG (filter 0, png.ts's deflate pieces), a yield after each piece.
 export function* encodeSteps(img: Rgba): Generator<undefined, Uint8Array, void> {
-  const stride = img.width * 4
-  const line = stride + 1
+  const px = pixelsOf(img.data)
   const pieces: Piece[] = []
   const chunks: Uint8Array[] = []
   for (let y0 = 0; y0 < img.height; y0 += PIECE_ROWS) {
-    const y1 = Math.min(img.height, y0 + PIECE_ROWS)
-    const raw = new Uint8Array((y1 - y0) * line)
-    for (let y = y0; y < y1; y++) raw.set(img.data.subarray(y * stride, (y + 1) * stride), (y - y0) * line + 1)
-    const piece = deflatePiece(raw, 4, line)
+    const piece = pixelPiece(px.subarray(y0 * img.width, Math.min(img.height, y0 + PIECE_ROWS) * img.width), img.width)
     pieces.push(piece)
     chunks.push(chunk('IDAT', piece.bytes))
     yield
