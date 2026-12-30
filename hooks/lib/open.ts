@@ -33,9 +33,9 @@ export const EDITORS: readonly (readonly [string, EditorForm])[] = [
 ]
 export const EDITOR_NAMES: readonly string[] = EDITORS.map(([name]) => name)
 
-// The `/iui editor` setting: `auto`, the system app (`default`), a known
-// editor, or a command (its words, with `{path}` and maybe `{line}` and `{column}`).
-export type Editor = { kind: 'auto' } | { kind: 'default' } | { kind: 'known'; name: string } | { kind: 'command'; words: string[] }
+// The `/iui editor` setting: `auto`, the system app (`default`; `open`: on
+// macOS text in its type's default app, not the text editor), a known editor, or a command (its words, with `{path}` and maybe `{line}` and `{column}`).
+export type Editor = { kind: 'auto' } | { kind: 'default' } | { kind: 'open' } | { kind: 'known'; name: string } | { kind: 'command'; words: string[] }
 
 // The setting as an Editor, split on spaces; null when it is none (more
 // than one word and no `{path}`, or a placeholder in the first word). One
@@ -44,7 +44,7 @@ export function parseEditor(value: string): Editor | null {
   const words = value.trim().split(/\s+/).filter(Boolean)
   const one = words.length === 1 ? words[0]! : ''
   if (!words.length || one === 'auto') return { kind: 'auto' }
-  if (one === 'default') return { kind: 'default' }
+  if (one === 'default' || one === 'open') return { kind: one }
   if (one && EDITOR_NAMES.includes(one)) return { kind: 'known', name: one }
   if (/[{}]/.test(words[0]!)) return null
   if (one) return { kind: 'command', words: [one, '{path}'] }
@@ -53,11 +53,11 @@ export function parseEditor(value: string): Editor | null {
 
 // The program a click opens a file with: a known editor or a command at its
 // path (`bin`), or the system app. `missed`: the setting's program, which is
-// not on the PATH (the click fell back to auto's choice).
+// not on the PATH (the click fell back to auto's choice). `plain`: `/iui editor open`.
 export type Use =
   | { kind: 'known'; name: string; bin: string; missed?: string }
   | { kind: 'command'; words: string[]; bin: string }
-  | { kind: 'app'; missed?: string }
+  | { kind: 'app'; missed?: string; plain?: boolean }
 
 // auto's choice: the first known editor on the PATH ('' none).
 export function autoOf(has: (name: string) => boolean): string {
@@ -74,6 +74,7 @@ export function useOf(editor: Editor, pathOf: (name: string) => string, auto: st
   }
   if (editor.kind === 'auto') return fallback()
   if (editor.kind === 'default') return { kind: 'app' }
+  if (editor.kind === 'open') return { kind: 'app', plain: true }
   if (editor.kind === 'known') {
     const bin = pathOf(editor.name)
     return bin ? { kind: 'known', name: editor.name, bin } : fallback(editor.name)
@@ -129,10 +130,12 @@ export const opensPlain = (path: string) => PLAIN_EXTS.has(extOf(path))
 
 // The system app's argv for a file: a picture or PDF in its viewer; text
 // or code in the text editor on macOS (`open -t`), with xdg-open on Linux
-// when it is in PLAIN_EXTS. Null for any other file (it copies).
-function appArgv(path: string, isMac: boolean): string[] | null {
+// when it is in PLAIN_EXTS. Null for any other file (it copies). `plain`:
+// on macOS, PLAIN_EXTS in the type's default app, less `exs` (GarageBand's).
+function appArgv(path: string, isMac: boolean, plain = false): string[] | null {
   const ext = extOf(path)
   if (VIEW_EXTS.has(ext)) return [isMac ? 'open' : 'xdg-open', path]
+  if (isMac && plain && PLAIN_EXTS.has(ext) && ext !== 'exs') return ['open', path]
   if (isMac) return TEXT_EXTS.has(ext) ? ['open', '-t', path] : null
   return PLAIN_EXTS.has(ext) ? ['xdg-open', path] : null
 }
@@ -146,10 +149,18 @@ export function openArgv(target: Target, o: { isMac: boolean; use: Use }): strin
   if (target.kind === 'web') return [opener, target.href]
   if (target.kind !== 'file') return null
   const { use } = o
-  if (use.kind === 'app') return appArgv(target.path, o.isMac)
+  if (use.kind === 'app') return appArgv(target.path, o.isMac, use.plain)
   if (use.kind === 'command') return commandArgv(use.words, use.bin, target)
   const form = EDITORS.find(([name]) => name === use.name)?.[1] ?? 'suffix'
   return knownArgv(form, use.bin, target)
+}
+
+// What to try when openArgv's argv fails: the text editor, for text that
+// `/iui editor open` gave to a default app (a type can have none). Null: nothing.
+export function fallbackArgv(target: Target, o: { isMac: boolean; use: Use }): string[] | null {
+  if (target.kind !== 'file' || !o.isMac || o.use.kind !== 'app' || !o.use.plain) return null
+  const argv = appArgv(target.path, true)
+  return argv?.[1] === '-t' ? argv : null
 }
 
 // The name of the program `use` opens with, for the toast.
@@ -158,11 +169,11 @@ export function useName(use: Use): string {
 }
 
 // The toast of an open: the link, or the file's name and the program (and
-// the setting's program that is not on the PATH).
-export function openedText(target: Target, use: Use): string {
+// the setting's program that is not on the PATH). `fellBack`: fallbackArgv opened it.
+export function openedText(target: Target, use: Use, fellBack = false): string {
   if (target.kind !== 'file') return 'Intelligent UI: opened the link'
   const missed = use.kind !== 'command' && use.missed ? ` (${use.missed} is not on the PATH)` : ''
-  return `Intelligent UI: opened ${target.path.split('/').pop()} in ${useName(use)}${missed}`
+  return `Intelligent UI: opened ${target.path.split('/').pop()} in ${fellBack ? 'the text editor' : useName(use)}${missed}`
 }
 
 // ---- The PATH ---------------------------------------------------------------
@@ -213,7 +224,7 @@ export async function findAuto($: EngineInterface): Promise<string> {
 // The program a click opens a file with now, for S.editor (a setting that is none: auto).
 export async function editorNow($: EngineInterface): Promise<Use> {
   const editor = parseEditor(S.editor) ?? { kind: 'auto' }
-  if (editor.kind === 'default') return { kind: 'app' }
+  if (editor.kind === 'default' || editor.kind === 'open') return useOf(editor, () => '', '')
   const auto = await findAuto($)
   const first = editor.kind === 'command' ? editor.words[0]! : editor.kind === 'known' ? editor.name : ''
   const paths = await findOnPaths($, [first, auto].filter(name => name && !name.startsWith('/')))

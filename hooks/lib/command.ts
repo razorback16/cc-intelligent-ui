@@ -12,7 +12,7 @@ import { EDITOR_NAMES, parseEditor } from './open'
 
 // `/iui` arguments: on, off, size <80-200>, width [40-400|full],
 // height [6-200|half|full], grid [on|off], select [on|off], updates
-// [on|off], editor [auto|default|name|command], details (all Intelligent UI found), grab (copy the text of the
+// [on|off], editor [auto|default|open|name|command], details (all Intelligent UI found), grab (copy the text of the
 // last mouse selection of pictures), dump (how the last clipboard with
 // picture cells was read), or nothing (show state). A `width`, `height`,
 // `grid`, `select`, `editor` or `updates` with no value shows it.
@@ -67,7 +67,7 @@ export function parseCommand(args: string): Command {
     const value = typed.slice(1).join(' ')
     if (!value) return { kind: 'editor' }
     const low = value.toLowerCase()
-    const one = typed.length === 2 && (low === 'auto' || low === 'default' || EDITOR_NAMES.includes(low)) ? low : value
+    const one = typed.length === 2 && (low === 'auto' || low === 'default' || low === 'open' || EDITOR_NAMES.includes(low)) ? low : value
     if (parseEditor(one)) return { kind: 'editor', editor: one }
     return { kind: 'bad' }
   }
@@ -86,7 +86,7 @@ const SUBCOMMANDS = [
   { name: 'height', description: `the most rows an image or a Typst drawing takes, ${MIN_HEIGHT}-${MAX_HEIGHT}, half or full` },
   { name: 'grid', description: 'each line of text on whole terminal rows, on or off' },
   { name: 'select', description: 'select and copy picture text with the mouse, on or off' },
-  { name: 'editor', description: 'what a click on a file path opens it in: auto, default, an editor or a command' },
+  { name: 'editor', description: 'what a click on a file path opens it in: auto, default, open, an editor or a command' },
   { name: 'updates', description: 'look for a new version once a day, on or off' },
   { name: 'theme', description: 'list the themes, or switch to one' },
   { name: 'setup', description: 'iTerm2 and herdr: add the shell line that turns pictures on' },
@@ -170,6 +170,7 @@ export function commandSuggestions(
     return [
       { name: 'auto', description: `${editor === 'auto' ? 'in use, ' : ''}the default: the first editor on the PATH${found}` },
       { name: 'default', description: `${editor === 'default' ? 'in use, ' : ''}the system app` },
+      { name: 'open', description: `${editor === 'open' ? 'in use, ' : ''}the system app; on macOS, text opens in its type's default app` },
       ...names.map(name => ({ name, description: name === editor ? 'in use' : o.onPath?.get(name) ? 'on the PATH' : undefined })),
     ].filter(r => r.name.startsWith(prefix)).map(r => ({ text: `${lead}${r.name}`, label: r.name, description: r.description }))
   }
@@ -201,6 +202,6 @@ export async function registerCommand($: EngineInterface) {
   await cmd($, {
     name: 'iui',
     description: "Draw Claude's answers as rendered Markdown pictures: on, off, size <80-200> (text size in % of the terminal's), width [40-400|full] (the most columns a picture takes), height [6-200|half|full] (the most rows an image or a Typst drawing takes), grid [on|off] (each line of text on whole terminal rows), select [on|off] (select and copy picture text with the mouse), editor [auto|default|name|command] (what a click on a file path opens it in), updates [on|off] (look for a new version once a day), theme [name] (list or switch themes), grab (copy the text of the selected pictures, or of the picture cells on the clipboard), dump (copy diagnostics)",
-    argumentHint: '[on|off|size <percent>|width [columns|full]|height [rows|half|full]|grid [on|off]|select [on|off]|editor [auto|default|name|command]|updates [on|off]|theme [name]|grab|dump]',
+    argumentHint: '[on|off|size <percent>|width [columns|full]|height [rows|half|full]|grid [on|off]|select [on|off]|editor [auto|default|open|name|command]|updates [on|off]|theme [name]|grab|dump]',
   }).catch(() => undefined)
 }
