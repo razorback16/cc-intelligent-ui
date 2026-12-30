@@ -243,13 +243,17 @@ run old-claude IUI_NO_TYPST=1 FAKE_CLAUDE_VERSION=2.1.200
 
 # --- 2. Typst -----------------------------------------------------------------
 
+# These two homes set the PATH of a login shell, so a Typst of this computer is not in it.
 mktypst "$tmp/path-new" 0.15.2
+mkdir -p "$tmp/typst-on-path/home"
+printf 'PATH=%s\nexport PATH\n' "$tmp/path-new:$sys" > "$tmp/typst-on-path/home/.profile"
 XPATH=$tmp/path-new run typst-on-path
 [ "$rc" = 0 ] && out 'Typst 0.15.2 is installed' && ok || bad "Typst on the PATH: exit $rc"
 no_downloads && [ ! -e "$d/home/.local/bin/typst" ] && ok || bad "Typst on the PATH: a download"
 
 mkdir -p "$tmp/cargo/home"
 mktypst "$tmp/cargo/home/.cargo/bin" 0.15.0
+printf 'PATH=%s\nexport PATH\n' "$sys" > "$tmp/cargo/home/.profile"
 run cargo
 [ "$rc" = 0 ] && out 'Typst 0.15.0 is installed: ~/.cargo/bin/typst' && no_downloads && ok || bad "Typst in ~/.cargo/bin: exit $rc, or a download"
 

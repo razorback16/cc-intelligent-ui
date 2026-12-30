@@ -4,6 +4,9 @@
 // (fixed Huffman, matches one pixel left or one pixel up), each made alone
 // and ended on a byte, so any pieces join into one stream. Typst's pages
 // are 8-bit RGBA (or RGB), not interlaced; anything else is refused.
+// From Claude Code 2.1.339 the hooks run with no JIT, so the hot loops work on
+// whole pixels (Int32Array: its values stay small integers), and leave runs
+// and rows that repeat to the native copyWithin, fill and set.
 
 // A picture's straight-alpha RGBA pixels, row after row.
 export type Rgba = { width: number; height: number; data: Uint8Array }
@@ -11,19 +14,39 @@ export type Rgba = { width: number; height: number; data: Uint8Array }
 // ---- Checksums -----------------------------------------------------------------
 
 const CRC_TABLE = (() => {
-  const t = new Uint32Array(256)
+  const t = new Int32Array(256)
   for (let n = 0; n < 256; n++) {
     let c = n
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-    t[n] = c >>> 0
+    t[n] = c
   }
   return t
 })()
 
+// The tables of the bytes 1, 2 and 3 places on, for four bytes a step.
+const CRC_NEXT = [1, 2, 3].map(() => new Int32Array(256))
+for (let n = 0; n < 256; n++) {
+  let c = CRC_TABLE[n]!
+  for (const t of CRC_NEXT) t[n] = c = CRC_TABLE[c & 0xff]! ^ (c >>> 8)
+}
+
 // CRC-32 of `bytes` (PNG chunks), going on from `crc`.
 export function crc32(bytes: Uint8Array, crc = 0): number {
-  let c = ~crc >>> 0
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8)
+  const [t1, t2, t3] = CRC_NEXT as [Int32Array, Int32Array, Int32Array]
+  const n = bytes.length
+  let c = ~crc
+  let i = 0
+  if (n >= 64) {
+    // Whole words, from the first aligned byte.
+    for (; (bytes.byteOffset + i) & 3; i++) c = CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8)
+    const words = new Int32Array(bytes.buffer, bytes.byteOffset + i, (n - i) >> 2)
+    for (let k = 0; k < words.length; k++) {
+      c ^= words[k]!
+      c = t3[c & 0xff]! ^ t2[(c >>> 8) & 0xff]! ^ t1[(c >>> 16) & 0xff]! ^ CRC_TABLE[c >>> 24]!
+    }
+    i += words.length * 4
+  }
+  for (; i < n; i++) c = CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8)
   return ~c >>> 0
 }
 
@@ -194,11 +217,15 @@ export class Inflater {
       const dt = this.dist!.table
       const db = this.dist!.bits
       const dm = (1 << db) - 1
+      const size = out.length
       let isEnd = false
+      // Two bytes a refill, so 16 bits or more are there before each code
+      // (15 bits at most) or its extra bits (13); past the end they are 0.
       while (op < limit) {
-        while (bc < lb) {
-          bb |= (src[pos++] ?? 0) << bc
-          bc += 8
+        if (bc < 16) {
+          bb |= (src[pos]! | (src[pos + 1]! << 8)) << bc
+          pos += 2
+          bc += 16
         }
         let e = lt[bb & lm]!
         let n = e & 15
@@ -207,7 +234,7 @@ export class Inflater {
         bc -= n
         const sym = e >> 4
         if (sym < 256) {
-          if (op >= out.length) throw new Error('output past the end')
+          if (op >= size) throw new Error('output past the end')
           out[op++] = sym
           continue
         }
@@ -217,20 +244,19 @@ export class Inflater {
         }
         const li = sym - 257
         if (li >= 29) throw new Error('bad length code')
-        let len = LEN_BASE[li]!
+        if (bc < 16) {
+          bb |= (src[pos]! | (src[pos + 1]! << 8)) << bc
+          pos += 2
+          bc += 16
+        }
         n = LEN_EXTRA[li]!
-        while (bc < 15) {
-          bb |= (src[pos++] ?? 0) << bc
-          bc += 8
-        }
-        if (n) {
-          len += bb & ((1 << n) - 1)
-          bb >>>= n
-          bc -= n
-        }
-        while (bc < db) {
-          bb |= (src[pos++] ?? 0) << bc
-          bc += 8
+        const len = LEN_BASE[li]! + (bb & ((1 << n) - 1))
+        bb >>>= n
+        bc -= n
+        if (bc < 16) {
+          bb |= (src[pos]! | (src[pos + 1]! << 8)) << bc
+          pos += 2
+          bc += 16
         }
         e = dt[bb & dm]!
         n = e & 15
@@ -239,19 +265,26 @@ export class Inflater {
         bc -= n
         const di = e >> 4
         if (di >= 30) throw new Error('bad distance code')
-        n = DIST_EXTRA[di]!
-        while (bc < n) {
-          bb |= (src[pos++] ?? 0) << bc
-          bc += 8
+        if (bc < 16) {
+          bb |= (src[pos]! | (src[pos + 1]! << 8)) << bc
+          pos += 2
+          bc += 16
         }
+        n = DIST_EXTRA[di]!
         const d = DIST_BASE[di]! + (bb & ((1 << n) - 1))
         bb >>>= n
         bc -= n
-        if (d > op || op + len > out.length) throw new Error('bad match')
-        if (d >= len) {
-          out.copyWithin(op, op - d, op - d + len)
+        if (d > op || op + len > size) throw new Error('bad match')
+        if (len <= 8) for (const end = op + len; op < end; op++) out[op] = out[op - d]!
+        else {
+          // A match over itself repeats its first `d` bytes: each copy doubles them.
+          for (let done = 0; done < len; ) {
+            const run = Math.min(len - done, d + done)
+            out.copyWithin(op + done, op - d, op - d + run)
+            done += run
+          }
           op += len
-        } else for (const end = op + len; op < end; op++) out[op] = out[op - d]!
+        }
       }
       if (!isEnd) break
       this.lit = this.dist = null
@@ -347,8 +380,8 @@ export function* decodeSteps(png: Uint8Array, step = DECODE_STEP): Generator<und
   }
   return { width, height, data }
 }
-// The bytes of one decode step: about a millisecond or less.
-export const DECODE_STEP = 256 * 1024
+// The bytes of one decode step: about a millisecond or less, with no JIT too.
+export const DECODE_STEP = 96 * 1024
 
 // RGB rows y0 to y1 (exclusive) of `rows` as opaque RGBA in `data`.
 function rgbaRows(rows: Uint8Array, data: Uint8Array, width: number, y0: number, y1: number) {
@@ -364,8 +397,17 @@ function rgbaRows(rows: Uint8Array, data: Uint8Array, width: number, y0: number,
 // filter types 0 to 4) into `out`; the rows above y0 are done already.
 function unfilterRows(f: Uint8Array, out: Uint8Array, width: number, bpp: number, y0: number, y1: number) {
   const stride = width * bpp
+  // RGBA: whole pixels; the rows it does not take (Average) go by bytes.
+  const px = bpp === 4 ? new Int32Array(out.buffer, out.byteOffset, out.length >> 2) : null
+  const row = new Int32Array(px ? width : 0)
+  const rowBytes = new Uint8Array(row.buffer)
   for (let y = y0; y < y1; y++) {
     const type = f[y * (stride + 1)]!
+    if (px && (type === 1 || type === 2 || type === 4)) {
+      rowBytes.set(f.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)))
+      unfilterPixels(row, toBase64(rowBytes), px, y * width, width, type)
+      continue
+    }
     const s = y * (stride + 1) + 1
     const o = y * stride
     const u = o - stride
@@ -400,6 +442,81 @@ function unfilterRows(f: Uint8Array, out: Uint8Array, width: number, bpp: number
   }
 }
 
+// Two pixels added, each channel on its own (mod 256).
+const addPixels = (a: number, b: number) =>
+  (((a & 0x00ff00ff) + (b & 0x00ff00ff)) & 0x00ff00ff) | (((((a >>> 8) & 0x00ff00ff) + ((b >>> 8) & 0x00ff00ff)) & 0x00ff00ff) << 8)
+
+// The Paeth predictor of each channel (no arrays: they cost most of it).
+function paeth(a: number, b: number, c: number): number {
+  let out = 0
+  for (let k = 0; k < 32; k += 8) {
+    const z = (c >>> k) & 255
+    const q = ((a >>> k) & 255) - z
+    const p = ((b >>> k) & 255) - z
+    const pa = p < 0 ? -p : p
+    const pb = q < 0 ? -q : q
+    const s = p + q
+    const pc = s < 0 ? -s : s
+    out |= (pa <= pb && pa <= pc ? q + z : pb <= pc ? p + z : z) << k
+  }
+  return out
+}
+
+// A row is compared in spans of 48 pixels: 192 bytes, 256 characters of its
+// base64 text, which the native string compare does at once.
+const SPAN = 48
+const SPAN_TEXT = 256
+const ZEROS = 'A'.repeat(SPAN_TEXT)
+
+// One row of filtered pixels `f` (`text`: its base64; Sub 1, Up 2 or Paeth
+// 4) into `px` at `o`. A filtered pixel of 0 is its predictor, so a span of
+// zeros is a fill (Sub) or the span above (Up, and Paeth once the pixel
+// before is the one above it).
+function unfilterPixels(f: Int32Array, text: string, px: Int32Array, o: number, width: number, type: number) {
+  const u = o - width
+  const isSub = type === 1 || (type === 4 && u < 0)
+  if (type === 2) {
+    if (u < 0) return px.set(f, o)
+    px.copyWithin(o, u, o)
+  }
+  // The pixel before, and the one above it.
+  let a = 0
+  let c = 0
+  for (let x = 0, at = 0; x < width; at += SPAN_TEXT) {
+    const end = Math.min(width, x + SPAN)
+    if (end - x === SPAN && (type !== 4 || isSub || a === c) && text.startsWith(ZEROS, at)) {
+      if (isSub) px.fill(a, o + x, o + end)
+      else if (type === 4) {
+        px.copyWithin(o + x, u + x, u + end)
+        a = c = px[u + end - 1]!
+      }
+      x = end
+      continue
+    }
+    if (type === 2) {
+      for (; x < end; x++) {
+        const w = f[x]!
+        if (w) px[o + x] = addPixels(px[o + x]!, w)
+      }
+    } else if (isSub) {
+      for (; x < end; x++) {
+        const w = f[x]!
+        if (w) a = addPixels(a, w)
+        px[o + x] = a
+      }
+    } else {
+      for (; x < end; x++) {
+        const b = px[u + x]!
+        const w = f[x]!
+        if (b !== c && a !== b) a = a === c ? b : paeth(a, b, c)
+        if (w) a = addPixels(a, w)
+        px[o + x] = a
+        c = b
+      }
+    }
+  }
+}
+
 // ---- Deflate pieces -------------------------------------------------------------------
 
 // The fixed Huffman codes (bit-reversed, as deflate writes them) and lengths.
@@ -428,63 +545,166 @@ function distBits(d: number): { value: number; bits: number } {
 // byte), and the Adler-32 and length of what it holds.
 export type Piece = { bytes: Uint8Array; adler: number; length: number }
 
-// `raw` (filtered scanlines) as a piece: fixed Huffman blocks whose matches
-// are one pixel back (`bpp`) or one scanline up (`line`), never before the
+// Each fixed code with its number of bits, as one number.
+const FIXED = Int32Array.from(FIXED_CODE, (code, sym) => code | (FIXED_BITS[sym]! << 16))
+
+// The pixels of a picture as whole numbers (a copy when its bytes are not aligned).
+export const pixelsOf = (data: Uint8Array) => {
+  const d = data.byteOffset & 3 ? data.slice() : data
+  return new Int32Array(d.buffer, d.byteOffset, d.length >> 2)
+}
+
+// The rows of pixels `px` as a piece: filter-0 scanlines in a fixed Huffman
+// block, whose matches are one pixel back or one row up, never before the
 // piece's start, then an empty stored block (a sync flush).
-export function deflatePiece(raw: Uint8Array, bpp: number, line: number): Piece {
-  const out = new Uint8Array(Math.ceil(raw.length * 1.15) + 64)
+export function pixelPiece(px: Int32Array, width: number): Piece {
+  const line = width * 4 + 1
+  const rows = px.length / width
+  const near = distBits(4)
+  const up = line <= 32768 ? distBits(line) : null
+  // 9 bits a byte at most.
+  const out = new Uint16Array(((rows * line * 9) >> 4) + 64)
   let op = 0
-  let bb = 0
-  let bc = 0
+  // The block's header.
+  let bb = 0b010
+  let bc = 3
+  // 16 bits at most: 31 with the ones left.
   const put = (value: number, bits: number) => {
     bb |= value << bc
     bc += bits
-    while (bc >= 8) {
-      out[op++] = bb & 0xff
-      bb >>>= 8
-      bc -= 8
+    if (bc >= 16) {
+      out[op++] = bb
+      bb >>>= 16
+      bc -= 16
     }
   }
-  const near = distBits(bpp)
-  const up = line <= 32768 ? distBits(line) : null
-  // A block holds at most this many symbols (any size is valid; keeps it small).
-  put(0b010, 3)
-  for (let i = 0; i < raw.length; ) {
-    const max = Math.min(258, raw.length - i)
-    let best = 0
-    let dist = near
-    if (i >= bpp && max >= 3) {
-      let n = 0
-      while (n < max && raw[i + n] === raw[i + n - bpp]) n++
-      best = n
-    }
-    if (up && i >= line && max >= 3 && best < max) {
-      let n = 0
-      while (n < max && raw[i + n] === raw[i + n - line]) n++
-      if (n > best) {
-        best = n
-        dist = up
-      }
-    }
-    if (best >= 3) {
-      const li = LEN_INDEX[best]!
-      put(FIXED_CODE[257 + li]!, FIXED_BITS[257 + li]!)
-      if (LEN_EXTRA[li]) put(best - LEN_BASE[li]!, LEN_EXTRA[li]!)
+  // A match of `bytes` (4 or more), in parts of 258 at most, none under 3.
+  const match = (bytes: number, dist: { value: number; bits: number }) => {
+    while (bytes) {
+      const n = bytes <= 258 ? bytes : bytes < 261 ? bytes - 3 : 258
+      const li = LEN_INDEX[n]!
+      const e = FIXED[257 + li]!
+      put(e & 0xffff, e >> 16)
+      if (LEN_EXTRA[li]) put(n - LEN_BASE[li]!, LEN_EXTRA[li]!)
       put(dist.value & 0xffff, Math.min(16, dist.bits))
       if (dist.bits > 16) put(dist.value >>> 16, dist.bits - 16)
-      i += best
-    } else {
-      put(FIXED_CODE[raw[i]!]!, FIXED_BITS[raw[i]!]!)
-      i++
+      bytes -= n
     }
   }
-  put(FIXED_CODE[256]!, FIXED_BITS[256]!)
+  // The Adler-32, a row at a time: a row's sums (`s1` of its bytes, `s2` by
+  // their place) are those of the row above but for the pixels that differ.
+  let [a, b, s1, s2] = [1, 0, 0, 0]
+  let above: Int32Array = new Int32Array(width)
+  let aboveText = ''
+  const bytesOfPx = new Uint8Array(px.buffer, px.byteOffset, px.length * 4)
+  // The spans of a row that are the same as in the row above, and those of
+  // one colour, the one of the pixel before them.
+  const spans = Math.floor(width / SPAN)
+  const isUp = new Uint8Array(spans + 1)
+  const isFlat = new Uint8Array(spans + 1)
+  // The bytes of the rows equal to the one above them, not written yet.
+  let equal = 0
+  for (let y = 0; y < rows; y++) {
+    const row = px.subarray(y * width, (y + 1) * width)
+    const text = toBase64(bytesOfPx.subarray(y * width * 4, (y + 1) * width * 4))
+    const isEqual = text === aboveText
+    for (let s = 0, x = 0; x < width && !isEqual; s++) {
+      const end = Math.min(width, x + SPAN)
+      const at = s * SPAN_TEXT
+      const isWhole = end - x === SPAN
+      isUp[s] = isWhole && y && text.startsWith(aboveText.slice(at, at + SPAN_TEXT), at) ? 1 : 0
+      // The same 16 characters (3 pixels) again and again.
+      isFlat[s] = isWhole && !isUp[s] && x && row[x] === row[x - 1] && row[x + 1] === row[x] && row[x + 2] === row[x] && text.startsWith(text.slice(at, at + SPAN_TEXT - 16), at + 16) ? 1 : 0
+      if (isUp[s]) {
+        x = end
+        continue
+      }
+      for (; x < end; x++) {
+        const w = row[x]!
+        const u = above[x]!
+        if (w === u) continue
+        const g = ((w >>> 8) & 255) - ((u >>> 8) & 255)
+        const h = ((w >>> 16) & 255) - ((u >>> 16) & 255)
+        const i = (w >>> 24) - (u >>> 24)
+        const t = (w & 255) - (u & 255) + g + h + i
+        s1 += t
+        s2 += t * 4 * (width - x) - g - 2 * h - 3 * i
+      }
+    }
+    aboveText = text
+    b = (b + a * line + s2) % BASE
+    a = (a + s1) % BASE
+    if (isEqual && up) {
+      equal += line
+      continue
+    }
+    if (equal) match(equal, up!)
+    equal = 0
+    // The filter byte, then the pixels.
+    put(FIXED[0]! & 0xffff, FIXED[0]! >> 16)
+    let last = 0
+    for (let x = 0; x < width; ) {
+      const w = row[x]!
+      let m = 0
+      if (y && up && w === above[x]) {
+        for (let e = x; ; ) {
+          if (e % SPAN === 0 && isUp[e / SPAN]) e += SPAN
+          else if (e < width && row[e] === above[e]) e++
+          else {
+            m = e - x
+            break
+          }
+        }
+      }
+      let n = 0
+      if (x && w === last && m < SPAN) {
+        for (let e = x; ; ) {
+          if (e % SPAN === 0 && isFlat[e / SPAN]) e += SPAN
+          else if (e < width && row[e] === w) e++
+          else {
+            n = e - x
+            break
+          }
+        }
+      }
+      if (n || m) {
+        if (n >= m) match(n * 4, near)
+        else match(m * 4, up!)
+        x += Math.max(n, m)
+        last = row[x - 1]!
+        continue
+      }
+      let k = 0
+      if (x && !((w ^ last) & 0xffffff)) {
+        // The colour before it with another alpha (the edge of a letter):
+        // length 3, distance 4, in 7 and 5 bits.
+        put((FIXED[257]! & 0x7f) | (near.value << 7), 12)
+        k = 24
+      }
+      for (; k < 32; k += 8) {
+        const e = FIXED[(w >>> k) & 255]!
+        bb |= (e & 0xffff) << bc
+        bc += e >> 16
+        if (bc >= 16) {
+          out[op++] = bb
+          bb >>>= 16
+          bc -= 16
+        }
+      }
+      last = w
+      x++
+    }
+    above = row
+  }
+  if (equal) match(equal, up!)
+  put(FIXED[256]! & 0xffff, FIXED[256]! >> 16)
   // An empty stored block: its header, then up to the byte, LEN 0, NLEN ~0.
   put(0, 3)
-  if (bc) put(0, 8 - bc)
-  out.set([0, 0, 0xff, 0xff], op)
-  op += 4
-  return { bytes: out.slice(0, op), adler: adler32(raw), length: raw.length }
+  const end = op * 2 + ((bc + 7) >> 3)
+  out[op] = bb
+  const bytes = new Uint8Array(out.buffer).slice(0, end + 4)
+  bytes.set([0, 0, 0xff, 0xff], end)
+  return { bytes, adler: ((b << 16) | a) >>> 0, length: rows * line }
 }
 
 // ---- Assemble -------------------------------------------------------------------------

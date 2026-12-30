@@ -353,6 +353,8 @@ const TALL = '89 50 4e 47 0d 0a 1a 0a 00 00 00 0d 49 48 44 52 00 00 02 80 00 00 
 // ends only when this settles.
 function world(on: any, o: {
   vars?: Record<string, string>
+  // Claude Code's version (none: the one that runs the tests).
+  version?: string
   // What Intelligent UI kept in its store before (a setting).
   stored?: Record<string, unknown>
   files?: Record<string, string>
@@ -409,6 +411,7 @@ function world(on: any, o: {
   })
   const clock = mock.clock(on)
   mock.env(on, { HOME: '/h', TERM: 'xterm-kitty', ...(o.herdr ? { TERM_PROGRAM: 'herdr' } : {}), ...o.vars })
+  if (o.version) on('session.version', async () => ({ value: { version: o.version, base: o.version } }))
   const files = o.files ?? {}
   const texts = o.texts ?? {}
   const mtimes = o.mtimes ?? {}
@@ -1584,6 +1587,8 @@ function editor(on: any) {
 // A paste (or a key) at the end of `text`; a deletion of `[from, to)`.
 const typed = (text: string, inputText: string) => ({ origin: { kind: 'composer' }, text, cursor: text.length, start: text.length, end: text.length, inputText }) as any
 const cut = (text: string, from: number, to: number) => ({ origin: { kind: 'composer' }, text, cursor: to, start: from, end: to, inputText: '' }) as any
+// The mod's Box: the kit may put a band's tree in a column of its own.
+const ownBand = (tree: any): any => (tree.props.marginTop === undefined ? tree.children[0] : tree)
 // The alt texts of the previews drawn.
 const alts = (tree: any): string[] => images(tree).map(i => i.props.alt)
 
@@ -1597,14 +1602,15 @@ test('a pasted image shows above the prompt box until the image text is deleted 
   // A paste: its preview after its number (no Typst here: the plain image),
   // then the band beneath.
   await prompt.edit(typed('look ', '[Image #5]'))
-  let tree: any = await ui.drawn()
+  const whole: any = await ui.drawn()
+  let tree: any = ownBand(whole)
   expect(images(tree).map(i => i.props)).toEqual([expect.objectContaining({ source: expect.objectContaining({ file: `${PASTED}/5.png` }), columns: 20, rows: 5, alt: '[Image #5]' })])
-  expect(tree.children.at(-1)).toMatchObject(ENGINE)
+  expect(whole.children.at(-1)).toMatchObject(ENGINE)
   expect(tree.children[0]).toMatchObject(BAND_PREVIEWS)
   expect(tree.children[0].children[0].children[0]).toMatchObject(labelled(5))
   // A second paste: side by side, each at most 5 rows, the aspect kept.
   await prompt.edit(typed('look [Image #5] ', '[Image #6]'))
-  tree = await ui.drawn()
+  tree = ownBand(await ui.drawn())
   expect(images(tree).map(i => [i.props.columns, i.props.rows])).toEqual([[20, 5], [2, 5]])
   expect(alts(tree)).toEqual(['[Image #5]', '[Image #6]'])
   expect(tree.children[0].children[0]).toMatchObject(LINE)
@@ -1831,10 +1837,54 @@ test('the band leaves its first row empty: the previews do not touch the line ab
   await ready($)
   const ui = await $.ui.mount(band({ maxRows: 6 }))
   await ($ as any).prompt.edit(typed('', '[Image #5]'))
-  const tree: any = await ui.drawn()
+  const tree: any = ownBand(await ui.drawn())
   // One empty row above the previews, and the previews one row shorter for it (5 rows less the free one).
   expect(tree.props.marginTop).toBe(1)
   expect(images(tree)[0].props.rows).toBe(4)
+})
+
+// ---- Claude Code's own thumbnails ------------------------------------------------
+
+// The previews drawn at the three places where Claude Code shows an image
+// itself, and at the one where it does not (a sent file).
+async function shownWith($: any, on: any, o: { version: string; isFullscreen: boolean; vars?: Record<string, string> }) {
+  const w = world(on, { version: o.version, vars: o.vars, files: { [`${PASTED}/5.png`]: HEAD, '/t/icon.png': HEAD }, dirs: [PASTED], clipboard: '/t/icon.png' })
+  editor(on)
+  await ready($)
+  const viewport = { columns: 100, rows: 40, isFullscreen: o.isFullscreen }
+  const draws = async (e: any) => images(await (await $.ui.mount({ ...e, viewport })).drawn()).length
+  const read = await draws(readRow('/t/icon.png'))
+  const user = await draws(prompt('[Image #5] what is this'))
+  const ui = await $.ui.mount({ ...band(), viewport })
+  await $.prompt.edit(typed('', '[Image #5]'))
+  const box = images(await ui.drawn()).length
+  // A pasted path (no file of this number): the clipboard names it.
+  await $.prompt.edit(typed('[Image #5] ', '[Image #9]'))
+  await w.clock.advance(1000)
+  await ui.drawn()
+  return { read, user, box, sent: await draws(sent(attach('/t/icon.png'))), clipboard: w.clipboard.reads > 0 }
+}
+const OURS = { read: 1, user: 1, box: 1, sent: 1, clipboard: true }
+const THEIRS = { read: 0, user: 0, box: 0, sent: 1, clipboard: false }
+
+test('where Claude Code shows the images itself, only a sent file draws', async ($, on) => {
+  expect(await shownWith($, on, { version: '2.1.358', isFullscreen: true })).toEqual(THEIRS)
+})
+
+test('a Claude Code before its thumbnails: the previews draw', async ($, on) => {
+  expect(await shownWith($, on, { version: '2.1.352', isFullscreen: true })).toEqual(OURS)
+})
+
+test('on the main screen, where Claude Code shows no thumbnail: the previews draw', async ($, on) => {
+  expect(await shownWith($, on, { version: '2.1.358', isFullscreen: false })).toEqual(OURS)
+})
+
+test('CLAUDE_CODE_IMAGE_THUMBNAILS=0: the previews draw', async ($, on) => {
+  expect(await shownWith($, on, { version: '2.1.358', isFullscreen: true, vars: { CLAUDE_CODE_IMAGE_THUMBNAILS: '0' } })).toEqual(OURS)
+})
+
+test('a third-party provider: the previews draw', async ($, on) => {
+  expect(await shownWith($, on, { version: '2.1.358', isFullscreen: true, vars: { CLAUDE_CODE_USE_BEDROCK: '1' } })).toEqual(OURS)
 })
 
 // ---- Pasted paths ---------------------------------------------------------------

@@ -16,7 +16,7 @@ import { clip, drawnAnswers, lastKey, results, type Job, type Result } from '../
 import { forgetBlits, over, rgbOf, WRITE_PL } from '../hooks/lib/blit'
 import { forgetRedraws } from '../hooks/lib/select'
 import { DETACH_SH } from '../hooks/lib/open'
-import { chunk, concat, decodePng, deflatePiece, fromBase64, headOf, tailOf, toBase64 } from '../hooks/lib/png'
+import { chunk, concat, decodePng, fromBase64, headOf, pixelPiece, pixelsOf, tailOf, toBase64 } from '../hooks/lib/png'
 import { LONG_MARKS, LONG_MD, LONG_PAGE, MATH_MARKS, MATH_MD, MATH_PAGE, SMALL_MARKS, SMALL_MD, SMALL_PAGE, SMALL_PPI, TARGETS_MARKS, TARGETS_MD, TARGETS_PAGE } from './copy-fixture'
 
 // One screen row of a picture as Claude Code draws it: `lead` (the gutter),
@@ -1367,13 +1367,12 @@ test('the fullscreen advice is not shown with Intelligent UI off', async ($, on)
 const TTY = '40 100 1600 1280'
 const tree = (node: any): any[] => (node && typeof node === 'object' ? [node, ...(node.children ?? []).flatMap(tree)] : [])
 // The fixture's page, 1568 x 512 px (98 x 16 cells of 16 x 32): ink (opaque)
-// on every third pixel, the rest transparent.
-const pagePixel = (x: number, y: number) => ((x + y) % 3 ? [0, 0, 0, 0] : [200, 210, 220, 255])
+// on a stripe of each cell, the rest transparent (as a page: mostly empty).
+const pagePixel = (x: number, y: number) => (x % 16 < 13 || y % 32 < 8 ? [0, 0, 0, 0] : [200, 210, 220, 255])
 const PAGE_PNG = (() => {
-  const line = 1568 * 4 + 1
-  const raw = new Uint8Array(512 * line)
-  for (let y = 0; y < 512; y++) for (let x = 0; x < 1568; x++) raw.set(pagePixel(x, y), y * line + 1 + x * 4)
-  const piece = deflatePiece(raw, 4, line)
+  const data = new Uint8Array(512 * 1568 * 4)
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 1568; x++) data.set(pagePixel(x, y), (y * 1568 + x) * 4)
+  const piece = pixelPiece(pixelsOf(data), 1568)
   return toBase64(concat([headOf(1568, 512), chunk('IDAT', piece.bytes), tailOf([piece])]))
 })()
 // Whether a frame's cell (row, column) is the selection's: a transparent

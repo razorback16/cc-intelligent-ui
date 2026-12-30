@@ -3,6 +3,7 @@
 import { S, type Cell } from './state'
 import { GUTTER, HERDR_IDLE_MS, HERDR_SCAN_MS, HERDR_TYPED_MS, IMAGE_MAX_COLUMNS, SEGMENT_ROWS, type Width } from './settings'
 import { isItermIn } from './terminals'
+import { compareVersions } from './updates'
 import type { EnvName } from './api'
 
 // The columns a picture takes: the viewport less the bullet, at most `width`
@@ -304,6 +305,31 @@ export function canDrawIn(env: { program: string; term: string; kitty: boolean; 
   if (env.ssh) return /ghostty|kitty/i.test(env.term)
   return /ghostty/i.test(env.program + env.term) || /kitty/i.test(env.term) || env.kitty
 }
+
+// Claude Code's own image thumbnails (the prompt box, sent prompts and Read
+// rows, in fullscreen), so the mod's previews would show each image twice.
+// CLAUDE_CODE_IMAGE_THUMBNAILS turns them off, or on from 2.1.346. By
+// default they are on from 2.1.353 in Ghostty and kitty, and from 2.1.354
+// where the engine's pictures are forced (herdr, iTerm2, Rio), but not with a
+// third-party provider or with its feature flags off (seen with 2.1.358).
+export const THUMBS_VAR_SINCE = '2.1.346'
+export const THUMBS_SINCE = '2.1.353'
+export const THUMBS_FORCED_SINCE = '2.1.354'
+export const THUMBS_OFF_NAMES = [
+  'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_MANTLE',
+  'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_GROWTHBOOK', 'DISABLE_TELEMETRY', 'DO_NOT_TRACK',
+] as const satisfies readonly EnvName[]
+export function hasThumbsIn(env: { version: string; variable: string | undefined; draws: boolean; engineForced: boolean; tmux: boolean; background: boolean; off: boolean }): boolean {
+  const release = /^\d+\.\d+\.\d+/.exec(env.version.trim())?.[0]
+  const since = (v: string) => !!release && (compareVersions(release, v) ?? -1) >= 0
+  // The mod draws in tmux or in the background only when forced to: its previews stay.
+  if (!env.draws || env.background || (env.tmux && !env.engineForced)) return false
+  if (env.variable?.trim()) return isSet(env.variable) && since(THUMBS_VAR_SINCE)
+  return !env.off && since(env.engineForced ? THUMBS_FORCED_SINCE : THUMBS_SINCE)
+}
+// Whether Claude Code shows the images here itself. In herdr in iTerm2 its
+// pictures have their rows in the wrong order (flip mode): the mod's stay.
+export const showsThumbs = () => S.hasThumbs && S.isFullscreen === true && !isFlipHere()
 
 // Whether pictures go as bytes: IUI_INLINE when set (1 or 0, as isSet), else over ssh.
 export const inlineOf = (ssh: boolean, inline: string | undefined) => (inline?.trim() ? isSet(inline) : ssh)

@@ -22,6 +22,8 @@ Intelligent UI draws Claude's answers as rendered Markdown. Only the drawing cha
 - **Files that Claude sends** (the SendUserFile tool): images, PDF pages and Markdown files. See [Files that Claude sends](#files-that-claude-sends).
 - **Images that Claude reads** (the Read tool): the image under its Read row when the row is expanded (ctrl+o, `--verbose`). See [Images that Claude reads](#images-that-claude-reads).
 - **Images you paste** (`[Image #N]`): a small preview above the prompt box, and the same small images under your prompt after you send it. See [Preview of pasted images](#preview-of-pasted-images).
+
+  Newer versions of Claude Code show the images you paste and those Claude reads by themselves. The mod then leaves both to Claude Code. See [Claude Code's own thumbnails](#claude-codes-own-thumbnails).
 - **Plans** in plan mode, with the mod's own approval question. See [Plan approval](#plan-approval).
 
 ## Markdown and HTML
@@ -86,6 +88,14 @@ When you paste an image, the prompt box shows `[Image #N]`. The mod shows a smal
 - **Pasted images need a PNG:** if Claude Code saved no PNG file for an image, it has no preview.
 - **Without Typst**, or until the fitted copy is ready, the preview shows the image as it is. In herdr in iTerm2, no preview shows while the fitted copy is made.
 - **Hidden:** a survey above the prompt box hides the previews until it closes. With `/iui off`, or in a terminal that shows no pictures, there are no previews.
+
+### Claude Code's own thumbnails
+
+Claude Code shows small images of its own for the images you paste and those that Claude reads: from 2.1.353 in Ghostty and kitty, and from 2.1.354 in iTerm2, herdr and Rio (with `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1`). Where it does, the mod does not draw its previews of these images, so each image shows once. Images in answers and files that Claude sends still come from the mod.
+
+The mod's previews stay where Claude Code shows none: in an older version, on the main screen (not fullscreen), with a third-party provider (such as Bedrock or Vertex), and with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_TELEMETRY`, `DO_NOT_TRACK` or `DISABLE_GROWTHBOOK` set. They also stay in herdr in iTerm2, which needs the mod's own way to draw a picture.
+
+To choose the mod's previews, set `CLAUDE_CODE_IMAGE_THUMBNAILS=0` before you start Claude Code. `/iui details` says which one shows the images.
 
 ## The intelligent-ui skill
 

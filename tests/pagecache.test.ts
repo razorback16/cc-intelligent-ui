@@ -6,7 +6,7 @@ import {
   bytesFor, evictKeys, forgetPages, holdPages, keyOf, needFrames, nextWant, notePages, pages, pagesOnScreen, PROMOTED_SLICE_MS, quantile, SLICE_MS, sliceOf, type Want,
 } from '../hooks/lib/pagecache'
 import { bytesOf, frameNow, framesOf, frameOf, rgbOf } from '../hooks/lib/frames'
-import { chunk, concat, decodePng, deflatePiece, headOf, tailOf, toBase64 } from '../hooks/lib/png'
+import { chunk, concat, decodePng, headOf, pixelPiece, pixelsOf, tailOf, toBase64 } from '../hooks/lib/png'
 import type { Drawn, DrawnPage } from '../hooks/lib/copy'
 
 const COLOR = '#264f78'
@@ -90,10 +90,9 @@ test("a slice: steps until its budget, never one that the last step's time says 
 
 // A 1568 x 512 page (98 x 16 cells of 16 x 32), pixels of its number: a build of a few slices.
 const pngOf = (n: number) => {
-  const line = 1568 * 4 + 1
-  const raw = new Uint8Array(512 * line)
-  for (let y = 0; y < 512; y++) for (let x = 0; x < 1568; x++) if ((x + y + n) % 3 === 0) raw.set([n * 40, 210, 220, 255], y * line + 1 + x * 4)
-  const piece = deflatePiece(raw, 4, line)
+  const data = new Uint8Array(512 * 1568 * 4)
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 1568; x++) if ((x + y + n) % 3 === 0) data.set([n * 40, 210, 220, 255], (y * 1568 + x) * 4)
+  const piece = pixelPiece(pixelsOf(data), 1568)
   return toBase64(concat([headOf(1568, 512), chunk('IDAT', piece.bytes), tailOf([piece])]))
 }
 const PNGS = [pngOf(0), pngOf(1), pngOf(2)]

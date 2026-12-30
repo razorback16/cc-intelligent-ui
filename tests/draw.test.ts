@@ -7,8 +7,32 @@ import {
 import { TABLE_GRID } from './table-fixture'
 // This file's own copy of the drawing code, called with a fake `$`.
 import { drawLinks, drawPages, linksFor } from '../hooks/lib/draw'
+import { hasThumbsIn } from '../hooks/lib/terminal'
 
 // ---- Where pictures draw ----------------------------------------------------
+
+// As seen with Claude Code 2.1.318, 2.1.345, 2.1.346 and 2.1.358; 2.1.353 and 2.1.354 are from its changelog.
+test("Claude Code's own thumbnails: by its version, CLAUDE_CODE_IMAGE_THUMBNAILS, the terminal and the provider", () => {
+  const on = { version: '2.1.353', variable: undefined, draws: true, engineForced: false, tmux: false, background: false, off: false }
+  expect(hasThumbsIn(on)).toBe(true)
+  expect(hasThumbsIn({ ...on, version: '2.1.352' })).toBe(false)
+  expect(hasThumbsIn({ ...on, version: '2.1.358 (Claude Code)' })).toBe(true)
+  expect(hasThumbsIn({ ...on, version: '' })).toBe(false)
+  // herdr, iTerm2 and Rio: the pictures are forced.
+  expect(hasThumbsIn({ ...on, engineForced: true })).toBe(false)
+  expect(hasThumbsIn({ ...on, version: '2.1.354', engineForced: true })).toBe(true)
+  // A third-party provider, or no feature flags: only with the variable.
+  expect(hasThumbsIn({ ...on, off: true })).toBe(false)
+  expect(hasThumbsIn({ ...on, off: true, variable: '1' })).toBe(true)
+  expect(hasThumbsIn({ ...on, version: '2.1.346', variable: '1' })).toBe(true)
+  expect(hasThumbsIn({ ...on, version: '2.1.345', variable: '1' })).toBe(false)
+  for (const variable of ['0', 'false']) expect(hasThumbsIn({ ...on, variable })).toBe(false)
+  // In tmux only with forced pictures; never where the mod draws nothing, or in the background.
+  expect(hasThumbsIn({ ...on, tmux: true })).toBe(false)
+  expect(hasThumbsIn({ ...on, version: '2.1.358', tmux: true, engineForced: true })).toBe(true)
+  expect(hasThumbsIn({ ...on, draws: false })).toBe(false)
+  expect(hasThumbsIn({ ...on, background: true })).toBe(false)
+})
 
 const base = { program: '', term: 'xterm-256color', kitty: false, tmux: false, ssh: false, background: false, engineForced: false, modForced: false }
 
