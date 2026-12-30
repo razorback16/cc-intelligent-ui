@@ -103,6 +103,14 @@ Over ssh, only `IUI_MODE`, `COLORFGBG` and dark: the configs and the OS appearan
 
 The terminal comes before the OS: a dark terminal on a light Mac is dark. The mod checks every 3 s ([in herdr](#herdr) less often), and after a change each mode's pictures compile once. `/iui probe` sends OSC 11 and shows the raw answers, to test whether they can reach the mod.
 
+### How the terminal's colours are read
+
+A theme with a `terminal` part (`claude-code`) takes the text colour, the background and the 16 ANSI colours from sources 1 to 4 above, with the same rules for light and dark. A colour that is not set there is the terminal's own default. For cmux's adaptive default theme, the mod reads the theme file that cmux carries. iTerm2 colours in Display P3 or macOS's calibrated RGB are converted to sRGB. A colour that the mod does not understand (a colour name in kitty) keeps the theme's value.
+
+- **With `auto`,** the mod reads them with the background, so a change shows after about 3 s. With a fixed Claude Code theme (`dark`, `light`, …), it reads them at the start, when you change the theme (`/theme` or `/iui theme`), and when the herdr client changes. For another change, run `/iui theme`.
+- **In herdr,** the colours are not used when the terminal in front has a light background and the settings that were read a dark one, or the reverse.
+- **Not seen:** colours that a program or an escape code sets while the terminal runs.
+
 ### herdr
 
 In herdr, `TERM_PROGRAM` is `herdr`, so it does not name the terminal around herdr.

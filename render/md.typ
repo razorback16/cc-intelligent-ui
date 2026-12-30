@@ -217,6 +217,14 @@
   }
 }
 
+// The colour of bold text, when the theme has one (`strong-fg`): only for
+// text in the body colour, as in a terminal.
+#let strong-fg = C.at("strong-fg", default: C.fg)
+#let bold-fill(body) = if strong-fg == C.fg { body } else {
+  context if text.fill == C.fg { text(fill: strong-fg, body) } else { body }
+}
+#show strong: it => bold-fill(it)
+
 // ---------- the row grid (grid=1) ----------
 // Lengths on the grid: `rows-near` the whole rows nearest a length (gaps,
 // padding), `rows-up` the whole rows (at least one) a height needs.
@@ -329,7 +337,7 @@
         show raw: set text(top-edge: g.top, bottom-edge: g.bottom)
         set par(leading: 0pt)
         heading-pad.update(pad)
-        let body = if weight-of(H.weight) >= 600 { faux(it.body) } else { it.body }
+        let body = if weight-of(H.weight) >= 600 { bold-fill(faux(it.body)) } else { it.body }
         block(
           width: 100%, above: calc.max(row, rows-near(above)), below: if pad > 0pt { row } else { calc.max(row, rows-near(below)) },
           sticky: true, inset: (y: pad), stroke: if pad == 0pt { rule },
@@ -340,7 +348,7 @@
   }
   set text(size: size, weight: H.weight)
   set par(leading: H.leading-em * 1em)
-  let body = if weight-of(H.weight) >= 600 { faux(it.body) } else { it.body }
+  let body = if weight-of(H.weight) >= 600 { bold-fill(faux(it.body)) } else { it.body }
   if lvl <= H.rule-levels {
     block(
       width: 100%, above: above, below: below, sticky: true,

@@ -109,14 +109,14 @@ export async function pagesOf($: EngineInterface, o: PagesInput): Promise<Drawin
   const flip = isFlipHere(env)
   const key = renderKey({
     textHash, columns, cell, size: S.size, mode: S.theme, termFont: env.termFont,
-    columnPt, templateStamp: env.stamp, look: active, inline: env.inline, herdr: env.herdr, flip, base, room, grid: S.grid, fauxBold: fauxBoldOf(env.metrics),
+    columnPt, templateStamp: env.stamp, look: active, inline: env.inline, herdr: env.herdr, flip, base, room, grid: S.grid, fauxBold: fauxBoldOf(env.metrics), colors: S.colors,
   })
   const seen = lastText.get(id)
   const changed = seen !== text
   keep(lastText, id, text, RESULTS_KEPT)
   const job: Job = {
     key, requestId: id, text, columns, cell, theme: S.theme, size: S.size, grid: S.grid, themeDir: active.dir, env, epoch: S.epoch,
-    ...(base ? { base } : {}), ...(room ? { room } : {}), ...(flip ? { flip } : {}), ...(o.onScreen !== undefined ? { onScreen: o.onScreen } : {}),
+    ...(S.colors ? { colors: S.colors } : {}), ...(base ? { base } : {}), ...(room ? { room } : {}), ...(flip ? { flip } : {}), ...(o.onScreen !== undefined ? { onScreen: o.onScreen } : {}),
   }
   // The picture drawn last for the same text, at another key.
   const was = lastKey.get(id)

@@ -86,6 +86,8 @@ export function renderKey(o: {
   grid?: boolean
   // The fake bold of a terminal font with no bold face (fauxBoldOf).
   fauxBold?: boolean
+  // The terminal's colours for the theme ('' none).
+  colors?: string
 }): string {
   const { room } = o
   return hashOf([
@@ -96,6 +98,7 @@ export function renderKey(o: {
     ...(room ? ['room', room.heightPt, room.design.widthPt, room.design.heightPt] : []),
     ...(o.grid ? ['grid', GRID_VERSION] : []),
     ...(o.fauxBold ? ['faux-bold'] : []),
+    ...(o.colors ? ['colors', o.colors] : []),
   ])
 }
 

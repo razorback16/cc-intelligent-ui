@@ -11,9 +11,9 @@ import { keptOsc11, luminanceOf, OSC11_TRIES, modeOfColorFgBg, modeOfVar, modeOf
 import {
   cmuxAppearanceOf, cmuxConfigOf, cmuxGhosttyConfigPath, cmuxSettingsOf, familyOfFc, GHOSTTY_DEFAULT_FONT, ghosttyBackgroundOf, ghosttyFontsOf, ghosttyHasColors,
   ghosttyThemePaths, ghosttyThemesOf,
-  ghosttyValueOf, hexColorOf, itermAppearanceOf, itermFontOf, itermModeOf, jsoncOf, kittyAutoFileOf, kittyBackgroundOf,
+  CMUX_DEFAULT_THEMES, ghosttyColorsOf, ghosttyValueOf, hexColorOf, itermAppearanceOf, itermColorsOf, itermFontOf, itermModeOf, jsoncOf, kittyAutoFileOf, kittyBackgroundOf, kittyColorsOf,
   kittyConfigDirsOf, kittyEntriesOf, kittyFontOf, kittySchemeOfGnome, kittyValueOf, KITTY_MAC_FONT, parseFontSpec, rioBackgroundOf,
-  rioConfigDirOf, RIO_DEFAULT_FONT, RIO_OLD_FONT, rioFontOf, rioForcedOf, rioThemeNamesOf, rioThemePath, tomlStringsOf, type CmuxAppearance, type KittyEntries,
+  rioColorsOf, rioConfigDirOf, RIO_DEFAULT_FONT, RIO_OLD_FONT, rioFontOf, rioForcedOf, rioThemeNamesOf, rioThemePath, tomlStringsOf, type CmuxAppearance, type KittyEntries,
 } from './terminals'
 import { firstLine } from './markdown'
 import {
@@ -546,9 +546,11 @@ export async function readHostMode($: EngineInterface, ask = false): Promise<Hos
     answer = bg ? { mode: modeOfLuminance(luminanceOf(bg)), source: 'herdr', detail: 'OSC 11 background of the terminal in front' } : null
     if (answer) S.osc11Tries = 0
   }
-  const { kept, use } = keptOsc11(S.osc11Kept, await readOwnMode($).catch(() => null), answer)
+  const own = await readOwnMode($).catch(() => null)
+  const { kept, use } = keptOsc11(S.osc11Kept, own, answer)
   S.osc11Kept = kept
-  return use
+  // The colours are of the terminal whose settings were read: not when the one in front has another background.
+  return use && own?.colors ? { ...use, colors: use.mode === own.mode ? own.colors : {} } : use
 }
 
 // Under herdr, an OSC 11 probe is due: tries are left (the start or a new
@@ -565,13 +567,7 @@ async function readOwnMode($: EngineInterface): Promise<HostMode | null> {
     const bg = parseOsc11((await probeOsc11($))?.reply ?? '')
     if (bg) return { mode: modeOfLuminance(luminanceOf(bg)), source: 'terminal', detail: 'OSC 11 background' }
   }
-  // Over ssh, a config here is not the one of the user's terminal.
-  const term = S.isRemote
-    ? null
-    : (await readItermMode($).catch(() => null)) ??
-    (await readGhosttyMode($).catch(() => null)) ??
-    (await readKittyMode($).catch(() => null)) ??
-    (await readRioMode($).catch(() => null))
+  const term = await readTermMode($)
   if (term) return term
   const set = modeOfVar(await getenv($, 'IUI_MODE'))
   if (set) return { mode: set, source: 'IUI_MODE' }
@@ -581,6 +577,34 @@ async function readOwnMode($: EngineInterface): Promise<HostMode | null> {
   return readOsMode($).catch(() => null)
 }
 
+// The mode and the colours of the terminal's own settings, or null. Over
+// ssh, a config here is not the one of the user's terminal.
+async function readTermMode($: EngineInterface): Promise<HostMode | null> {
+  if (S.isRemote) return null
+  return (await readItermMode($).catch(() => null)) ??
+    (await readGhosttyMode($).catch(() => null)) ??
+    (await readKittyMode($).catch(() => null)) ??
+    (await readRioMode($).catch(() => null))
+}
+
+// Reads the host's mode for auto. A read that gives no mode, or no colours, keeps the last ones.
+export async function readHost($: EngineInterface, ask = false) {
+  const read = await readHostMode($, ask).catch(() => null)
+  if (!read) return
+  S.host = read
+  S.hostColors = read.colors ?? S.hostColors
+}
+
+// With a fixed theme setting nothing reads the mode: the colours alone, for
+// a theme that uses them. At the start, for a new herdr client, and when the theme or the setting is set.
+export async function readTermColors($: EngineInterface) {
+  if (S.setting === 'auto' || !S.look?.terminal) return
+  S.hostColors = (await readTermMode($))?.colors ?? S.hostColors
+}
+
+// The colours to draw with, as the template's `term-colors` input: '' for a theme that uses none, or none known.
+export const termColorsNow = () => (S.look?.terminal && S.hostColors && Object.keys(S.hostColors).length ? JSON.stringify(S.hostColors) : '')
+
 // The background of the iTerm2 profile in use, on a Mac.
 async function readItermMode($: EngineInterface): Promise<HostMode | null> {
   if (!isItermHere() || S.hostOs !== 'Darwin') return null
@@ -589,7 +613,7 @@ async function readItermMode($: EngineInterface): Promise<HostMode | null> {
   const [style = '', guid = '', marks = ''] = got.stdout.split(/^@\n/m)
   const appearance = itermAppearanceOf(style) ?? (await readOsMode($).catch(() => null))?.mode ?? null
   const mode = itermModeOf(marks, S.itermProfile, guid, appearance)
-  return mode ? { mode, source: 'iTerm2', detail: `profile ${S.itermProfile || 'default'} background` } : null
+  return mode ? { mode, source: 'iTerm2', detail: `profile ${S.itermProfile || 'default'} background`, colors: itermColorsOf(marks, S.itermProfile, guid, appearance) } : null
 }
 
 // One OSC 11 question to the terminal: its raw answer ('' for none), or null
@@ -615,28 +639,36 @@ async function readGhosttyMode($: EngineInterface): Promise<HostMode | null> {
   }
   const pair = ghosttyThemesOf(ghosttyValueOf(config, 'theme'))
   const themeBg: { light?: string; dark?: string } = {}
+  const themeText: { light?: string; dark?: string } = {}
   let appearance: IuiTheme | null = null
   if (pair) {
     appearance = S.isCmux ? ((await readCmuxAppearance($).catch(() => null))?.mode ?? null) : ((await readOsMode($).catch(() => null))?.mode ?? null)
-    const where = {
-      xdgConfig: (await getenv($, 'XDG_CONFIG_HOME')) || undefined,
-      home,
-      resources: (await outerEnv($, 'GHOSTTY_RESOURCES_DIR')) || undefined,
-    }
     for (const mode of MODES) {
-      for (const path of ghosttyThemePaths(pair[mode], where)) {
-        const text = await cat($, path).catch(() => null)
-        if (typeof text !== 'string') continue
-        themeBg[mode] = ghosttyValueOf(text, 'background')
-        break
-      }
+      const text = await readGhosttyTheme($, pair[mode], home)
+      if (text === null) continue
+      themeBg[mode] = ghosttyValueOf(text, 'background')
+      themeText[mode] = text
     }
   }
   const bg = hexColorOf(ghosttyBackgroundOf(config, appearance, themeBg) ?? '')
   if (!bg) return null
   const shown = ghosttyValueOf(config, 'background')
   const detail = `${pair && appearance ? `theme ${pair[appearance]}` : !shown ? 'default' : 'config'} background`
-  return { mode: modeOfLuminance(luminanceOf(bg)), source: ghosttyValueOf(own, 'theme') ? 'cmux' : 'Ghostty', detail }
+  return { mode: modeOfLuminance(luminanceOf(bg)), source: ghosttyValueOf(own, 'theme') ? 'cmux' : 'Ghostty', detail, colors: ghosttyColorsOf(config, appearance, themeText) }
+}
+
+// The text of a Ghostty theme's file, by its name, or null.
+async function readGhosttyTheme($: EngineInterface, name: string, home: string): Promise<string | null> {
+  const where = {
+    xdgConfig: (await getenv($, 'XDG_CONFIG_HOME')) || undefined,
+    home,
+    resources: (await outerEnv($, 'GHOSTTY_RESOURCES_DIR')) || undefined,
+  }
+  for (const path of ghosttyThemePaths(name, where)) {
+    const text = await readText($, path)
+    if (text !== null) return text
+  }
+  return null
 }
 
 // cmux with no colours in the Ghostty config: its adaptive default theme
@@ -647,7 +679,9 @@ async function readCmuxMode($: EngineInterface): Promise<HostMode | null> {
   const settings = cmuxSettingsOf(jsoncOf((await readText($, `${home}/.config/cmux/cmux.json`)) ?? ''))
   if (settings.adaptive === false) return null
   const seen = await readCmuxAppearance($, settings.appearance)
-  return seen ? { mode: seen.mode, source: 'cmux', detail: `adaptive default theme, appearance ${seen.appearance}` } : null
+  if (!seen) return null
+  const theme = await readGhosttyTheme($, CMUX_DEFAULT_THEMES[seen.mode], home)
+  return { mode: seen.mode, source: 'cmux', detail: `adaptive default theme, appearance ${seen.appearance}`, colors: theme === null ? {} : ghosttyColorsOf(theme, null, {}) }
 }
 
 // cmux's appearance (cmux.json's, else the one saved in Settings) and the
@@ -713,7 +747,7 @@ async function readKittyMode($: EngineInterface): Promise<HostMode | null> {
   }
   const got = kittyBackgroundOf(entries, auto)
   const bg = hexColorOf(got.bg)
-  return bg ? { mode: modeOfLuminance(luminanceOf(bg)), source: 'kitty', detail: got.detail } : null
+  return bg ? { mode: modeOfLuminance(luminanceOf(bg)), source: 'kitty', detail: got.detail, colors: kittyColorsOf(entries, auto) } : null
 }
 
 // Rio's config folder and its config.toml's string values.
@@ -738,7 +772,7 @@ async function readRioMode($: EngineInterface): Promise<HostMode | null> {
   const appearance = adaptive ? ((await readOsMode($).catch(() => null))?.mode ?? null) : null
   const got = rioBackgroundOf(config, appearance, themes)
   const bg = hexColorOf(got.bg)
-  return bg ? { mode: modeOfLuminance(luminanceOf(bg)), source: 'Rio', detail: got.detail } : null
+  return bg ? { mode: modeOfLuminance(luminanceOf(bg)), source: 'Rio', detail: got.detail, colors: rioColorsOf(config, appearance, themes) } : null
 }
 
 // The OS appearance: macOS, or on Linux the desktop's colour scheme
@@ -816,24 +850,29 @@ export async function pollHost($: EngineInterface, modeNow = false) {
       // The answer was the terminal of before: a new client is asked again.
       S.osc11Kept = null
       S.osc11Tries = S.setting === 'auto' ? OSC11_TRIES : 0
+      S.hostColors = null
+      await readTermColors($).catch(() => undefined)
     }
     const ask = herdr && !modeNow && (await osc11Due($))
-    if (S.setting === 'auto') S.host = (await readHostMode($, ask).catch(() => null)) ?? S.host
+    if (S.setting === 'auto') await readHost($, ask)
     if (moved) refonted = await refont($).catch(() => false)
   } finally {
     S.checking = false
   }
   if (!refonted && isFlipHere() === flipWas) return showMode($)
   S.theme = resolveMode(S.setting, S.host)
+  S.colors = termColorsNow()
   beginEpoch($)
 }
 
-// Draws in the mode the setting and the OS give, when it changed: a new
-// epoch, so all pictures swap to the new mode in one redraw.
+// Draws in the mode the setting and the OS give, and in the terminal's
+// colours, when one changed: a new epoch, so all pictures swap in one redraw.
 export function showMode($: EngineInterface) {
   const next = resolveMode(S.setting, S.host)
-  if (next === S.theme) return
+  const colors = termColorsNow()
+  if (next === S.theme && colors === S.colors) return
   S.theme = next
+  S.colors = colors
   beginEpoch($)
 }
 
