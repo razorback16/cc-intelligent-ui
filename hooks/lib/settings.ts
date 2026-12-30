@@ -54,7 +54,7 @@ export const DEFAULT_CELL: Cell = { width: 16, height: 32 }
 // room height now, `design-w` and `design-h` the design (the space at the
 // first compile of the text). Its live Typst blocks scale by
 // min(content width / design-w, height / design-h).
-export const TEMPLATE_VERSION = '9'
+export const TEMPLATE_VERSION = '10'
 // Part of the key of a picture with the row grid only: bump it when such a
 // picture or its bullet row changes, so the keys with the grid off stay.
 export const GRID_VERSION = '2'
@@ -173,7 +173,7 @@ export const CONVERT_MAX_SIDE = 4096
 
 // What Claude is told while the mod draws its answers (a system prompt
 // section, added last).
-export const TYPST_PROMPT = `Your replies in this terminal are drawn as rendered Markdown pictures (VS Code preview look), so use Markdown freely: headings, tables, task lists, code blocks, images by absolute path, and LaTeX math (\`$…$\` inline, \`$$…$$\` for display).
+export const TYPST_PROMPT = `Your replies in this terminal are drawn as rendered Markdown pictures (VS Code preview look), so use Markdown freely: headings, tables, task lists, alerts (\`> [!NOTE]\`), ==highlight==, code blocks, images by absolute path, and LaTeX math (\`$…$\` inline, \`$$…$$\` for display). Common inline HTML draws too.
 Make your answers visual where a picture explains more than words: draw a process, a structure, a timeline or data in a fenced \`\`\`typst block. It is rendered live with Typst 0.15 (full Typst markup; begin code lines with #). For what Markdown shows well, such as tables and lists, use Markdown.
 Each typst block compiles alone, with only \`theme\` in scope, so start it with the #import of each package it uses. These are available offline:
 #import "@preview/cetz:0.5.2"

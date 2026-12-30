@@ -32,7 +32,7 @@
 
 ## How pictures look
 
-- **Close to VS Code, not exact.** Typst does not use CSS. Raw HTML is simplified or dropped. Loose lists get tight spacing (a one-row gap with the row grid on).
+- **Close to VS Code, not exact.** Typst does not use CSS. Raw HTML is simplified: the tags in [Markdown and HTML](usage.md#markdown-and-html) draw, other tags are dropped and their text stays. `<details>` always draws open. Loose lists get tight spacing (a one-row gap with the row grid on).
 - **Fake bold.** In a terminal font with no bold face (for example Monaco), bold text gets a thin outline. A character from a fallback font that has a real bold face looks a little bolder. Bold text inside a Typst drawing shows as regular.
 - **The row grid** (`/iui grid on`) puts all text on whole terminal rows:
   - Level 1–3 headings use 3 rows at 100% text size. An answer that starts with a level-2 or level-3 heading has an empty first row.

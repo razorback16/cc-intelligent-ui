@@ -6,7 +6,7 @@ Intelligent UI draws Claude's answers as rendered Markdown. Only the drawing cha
 
 ## What it draws
 
-- **Markdown:** headings, lists, task lists, tables, block quotes, links, footnotes and horizontal rules.
+- **Markdown:** headings, lists, task lists, tables, block quotes, alerts, links, footnotes and horizontal rules. See [Markdown and HTML](#markdown-and-html).
 - **Code blocks** with syntax colours, in your terminal's font. The mod reads the font from iTerm2, Ghostty, kitty and Rio. Else it uses `IUI_FONT` when you set it (over ssh, the only way to name it; refer to [Terminals](install.md#terminals)), then fontconfig's `monospace` on Linux, then Menlo, SF Mono or DejaVu Sans Mono.
 - **Math:** `$…$` and `$$…$$`, in LaTeX syntax.
 - **Images** from `![alt](path)`. A relative path starts from the session's folder. Remote images show as a box with the alt text.
@@ -23,6 +23,33 @@ Intelligent UI draws Claude's answers as rendered Markdown. Only the drawing cha
 - **Images that Claude reads** (the Read tool): the image under its Read row when the row is expanded (ctrl+o, `--verbose`). See [Images that Claude reads](#images-that-claude-reads).
 - **Images you paste** (`[Image #N]`): a small preview above the prompt box, and the same small images under your prompt after you send it. See [Preview of pasted images](#preview-of-pasted-images).
 - **Plans** in plan mode, with the mod's own approval question. See [Plan approval](#plan-approval).
+
+## Markdown and HTML
+
+The Markdown form and the HTML form of the same thing draw the same.
+
+| | Markdown | HTML |
+|---|---|---|
+| Bold, italic | `**x**`, `*x*` | `<b>`, `<strong>`, `<i>`, `<em>` |
+| Strikethrough | `~~x~~` | `<s>`, `<del>`, `<strike>` |
+| Underline | `++x++` | `<u>`, `<ins>` |
+| Highlight | `==x==` | `<mark>` |
+| Superscript, subscript | `x^2^`, `H~2~O` | `<sup>`, `<sub>` |
+| Emoji | `:rocket:` (GitHub's names) | `&#x1F680;` |
+| Code | `` `x` ``, a fenced block | `<code>`, `<pre>`, `<pre><code class="language-js">` |
+| List that starts at 5 | `5. x` | `<ol start="5">` |
+| Task list | `- [x] x` | `<li><input type="checkbox" checked> x</li>` |
+| Column alignment | `---:` | `align="right"` or `style="text-align: right"` on `<td>` and `<th>` |
+| Definition list | `Term`, then `: definition` on the next line | `<dl>`, `<dt>`, `<dd>` |
+| Heading with an id | `## Title {#x}` (the id does not show) | `<h2 id="x">` |
+| Alert | `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` | the same text in a `<blockquote>` |
+| Aligned text | none | `<center>`, and `align` on `<p>` and `<div>` |
+| Colour and size | none | `<span style="color: red">` (also `background`, `font-size`, `font-weight`, `font-style`, `text-decoration`), `<font color>`, `<small>`, `<big>` |
+| Collapsible text | none | `<details>`, `<summary>` (always open) |
+
+- `H~2~O` is a subscript. Text with spaces between single tildes (`~two words~`) is struck through, as on GitHub.
+- The mod leaves operators as they are: `a == b`, `a==b`, `i++`, `a^2+b^2` and `~5` do not change. Text in code, math and URLs does not change either.
+- Markdown inside an HTML block (for example in `<div>`) draws only after a blank line, as on GitHub.
 
 ## Files that Claude sends
 
