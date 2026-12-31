@@ -22,6 +22,7 @@ sh tests/fill-sh-test.sh       # the paste preview root: only fill.typ and the i
 sh tests/check-sh-test.sh      # the skill's check.sh: private cache, no other file read (skips with no Typst 0.15)
 sh tests/footprint-sh-test.sh  # release gate: the validator footprint is whole
 sh tests/gap-sh-test.sh        # the gap at a page break, on and off the row grid (skips with no typst)
+sh tests/table-sh-test.sh      # no word of a table runs over the next column (skips with no typst)
 sh tests/flip-sh-test.sh       # writing a flipped PNG or frame with real perl, also two writers at once
 sh tests/herdr-sh-test.sh      # the herdr client finder with fake ps, stat, lsof and lsappinfo
 sh tests/install-sh-test.sh    # site/install.sh in a sandbox HOME (shellcheck when installed)
