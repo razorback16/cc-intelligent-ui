@@ -2,7 +2,7 @@
 // to a theme that takes them (claude-code). The drawing is in colors-sh-test.sh.
 import { expect, mock, test } from 'claude-code/testing'
 
-import { ghosttyColorsOf, ghosttyOwnColors, hexOf, itermColorsOf, kittyColorsOf, kittyLinesOf, rioColorsOf, tomlStringsOf } from '../hooks/register'
+import { ghosttyColorsOf, ghosttyOwnColors, hexOf, itermColorsOf, kittyBackgroundOf, kittyColorOf, kittyColorsOf, kittyLinesOf, rioColorsOf, tomlStringsOf } from '../hooks/register'
 
 test('a colour as #rrggbb: three or six digits, with or without #, the alpha dropped; a name is not known', () => {
   expect(['#C4C4C4', 'c4c4c4', '#abc', '#11223344', ' #010203 '].map(hexOf)).toEqual(['#c4c4c4', '#c4c4c4', '#aabbcc', '#112233', '#010203'])
@@ -73,11 +73,22 @@ test("iTerm2's colours in Display P3 or macOS's calibrated RGB become sRGB, as m
 
 // ---- kitty and Rio ---------------------------------------------------------------
 
-test("kitty's colours: kitty.conf's over its defaults; an auto theme file replaces them all; a colour name is left out", () => {
-  const conf = kittyLinesOf('foreground #c4c4c4\ncolor4 #112233\ncolor12 navy\n')
-  expect(kittyColorsOf(conf, null)).toMatchObject({ foreground: '#c4c4c4', background: '#000000', blue: '#112233', red: '#cc0403' })
+test("kitty's colours: kitty.conf's over its defaults; an auto theme file replaces them all; a form that is not read is left out", () => {
+  const conf = kittyLinesOf('foreground #c4c4c4\ncolor4 #112233\ncolor12 oklch(0.6 0.2 250)\ncolor2 Dark Green # mine\n')
+  expect(kittyColorsOf(conf, null)).toMatchObject({ foreground: '#c4c4c4', background: '#000000', blue: '#112233', red: '#cc0403', green: '#006400' })
   expect('bright-blue' in kittyColorsOf(conf, null)).toBe(false)
   expect(kittyColorsOf(conf, { entries: kittyLinesOf('color1 #ff0000\n') })).toMatchObject({ foreground: '#dddddd', red: '#ff0000', blue: '#0d73cc' })
+})
+
+test('a kitty colour: hex of any length, rgb:, and the X11 names, in any case and with a comment', () => {
+  const cases: Record<string, string> = {
+    '#fff': '#ffffff', '#A1B2C3': '#a1b2c3', '#a1b2c3 # mine': '#a1b2c3', '#111222333': '#112233', '#1111aaaaffff': '#11aaff', 'rgb:f/0a/1234': '#ff0a12',
+    red: '#ff0000', 'Alice Blue': '#f0f8ff', aliceblue: '#f0f8ff', snow: '#fffafa', snow3: '#cdc9c9', green4: '#008b00', gray: '#bebebe', grey50: '#7f7f7f', gray100: '#ffffff', gray0: '#000000',
+    'light gray # mine': '#d3d3d3', debianred: '#d70751',
+  }
+  for (const [text, want] of Object.entries(cases)) expect(`${text} ${kittyColorOf(text)}`).toBe(`${text} ${want}`)
+  for (const text of ['gray101', 'snow5', 'nocolor', '#12', 'none', '']) expect(hexOf(kittyColorOf(text))).toBe('')
+  expect(kittyBackgroundOf(kittyLinesOf('background beige\n'), null)).toEqual({ bg: '#f5f5dc', detail: 'config background' })
 })
 
 test("Rio's colours: [colors], or the theme's file, over its defaults; light-blue is the bright one", () => {
