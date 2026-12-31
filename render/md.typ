@@ -558,6 +558,63 @@
 #show table.cell.where(y: 0): it => if weight-of(E.table.header-weight) >= 600 { faux(it) } else { it }
 #show table: set par(leading: 0.38em)
 
+// A table too wide for the page: Typst gives the wide columns equal shares,
+// so a column can be narrower than its longest word, which then runs over
+// the next column. Here a column is at least as wide as its longest word,
+// and the others give up the width; then the padding shrinks (to 3px a
+// side), and only then are words cut, those wider than their column.
+// Each other table is left to Typst.
+#let word-breaks(body) = {
+  // Where Typst breaks a line: at spaces, after - and / (not before a
+  // digit), and between CJK characters. An image shrinks to its column.
+  show image: none
+  show [ ].func(): linebreak()
+  show regex("[ \u{200b}]+"): linebreak()
+  show regex("[-/][^-/\d\s]"): it => { it.text.first(); linebreak(); it.text.slice(1) }
+  show regex("[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]"): it => { it; linebreak() }
+  // 30+ characters: such a word breaks anywhere (see below).
+  show regex("\S{30,}"): it => it.text.first()
+  body
+}
+// Widths of at least `low` and at most `high`, as even as they can be, that
+// fill `room` (sum of low <= room <= sum of high).
+#let share(low, high, room) = {
+  let at(level) = low.zip(high).map(((l, h)) => calc.max(l, calc.min(h, level)))
+  let (a, b) = (0pt, room)
+  for _ in range(30) {
+    let mid = (a + b) / 2
+    if at(mid).sum() > room { b = mid } else { a = mid }
+  }
+  at(a)
+}
+#let fit-table(it) = layout(size => {
+  let n = it.columns.len()
+  let cells = it.children.map(c => if c.func() in (table.header, table.footer) { c.children } else { (c,) }).flatten()
+  if cells.any(c => c.func() != table.cell or c.at("colspan", default: 1) != 1 or c.at("rowspan", default: 1) != 1) { return it }
+  let bodies = cells.enumerate().map(((i, c)) => if i < n { text(weight: E.table.header-weight, c.body) } else { c.body })
+  let widest(f) = range(n).map(x => calc.max(0pt, ..bodies.slice(x).chunks(n).map(r => measure(f(r.first())).width)))
+  let room = size.width
+  let pad = 2 * E.table.pad-x-px * px
+  let line = widest(b => b)
+  if line.sum() + n * pad <= room { return it }
+  let word = widest(word-breaks)
+  let zero = (0pt,) * n
+  if share(zero, line.map(w => w + pad), room).zip(word).all(((w, least)) => w + 0.01pt >= least + pad) { return it }
+  pad = calc.max(calc.min(6 * px, pad), calc.min(pad, (room - word.sum()) / n))
+  let least = word.map(w => w + pad)
+  let is-cut = least.sum() > room + 0.01pt
+  let widths = if is-cut { share(zero, least, room) } else { share(least, line.map(w => w + pad), room) }
+  let (children, columns, ..rest) = it.fields()
+  show table.cell: c => if not is-cut { c } else {
+    show regex("\S+"): w => context if measure(w).width <= widths.at(c.x) - pad { w } else { w.text.clusters().join(sym.zws) }
+    c
+  }
+  // Typst gives equal sides as one length.
+  let y = if type(it.inset) == dictionary { it.inset.top } else { it.inset }
+  table(..rest, columns: widths, inset: (x: pad / 2, y: y), ..children)
+})
+#show table: it => context if it.columns.all(c => c == auto) and not no-marks(text.costs) { fit-table(it) } else { it }
+
 // ---------- footnotes ----------
 #set footnote.entry(separator: line(length: 30%, stroke: px + C.border), gap: 0.5em)
 #show footnote.entry: set text(size: 0.9em, fill: C.muted)
@@ -626,12 +683,13 @@
     if href != none { tags.insert("href", href) }
     let code = if in-inline-code(text.costs) { probe-code.get() }
     if code != none { tags.insert("code", code) }
-    if t.clusters().len() >= 30 or t.match(cjk) != none {
-      // A long word or CJK text breaks anywhere: a box for each character
-      // (a line may break between boxes, as at the long-word rule's zws).
+    if t.clusters().len() >= 30 or t.match(cjk) != none or "\u{200b}" in t {
+      // A long word, a word cut for its table column (fit-table) or CJK text
+      // breaks anywhere: a box for each character (a line may break between
+      // boxes, as at the long-word rule's zws).
       // Bare text here would be matched by that rule again as one word,
       // with all the marks after it.
-      for (i, c) in t.clusters().enumerate() {
+      for (i, c) in t.clusters().filter(c => c != sym.zws).enumerate() {
         let one = measure(c)
         box({ mark("w", t: c, w: one.width / 1pt, h: one.height / 1pt, ..tags, ..if i > 0 { (g: 1) } else { (:) }); c })
       }
