@@ -3,6 +3,7 @@
 // reads on the host are in host.ts).
 import type { IuiTheme } from '../../types'
 import { luminanceOf, modeOfLuminance, type Rgb } from './mode'
+import { x11ColorOf } from './x11'
 
 // ---- A terminal's colours ---------------------------------------------------
 
@@ -23,7 +24,7 @@ export function hexOf(text: string): string {
 }
 
 // The colours `valueOf` gives by name, else the terminal's defaults. A
-// value that is set but not understood (a colour name) is left out: it is not the default.
+// value that is set but not understood is left out: it is not the default.
 function colorsOf(valueOf: (name: string) => string, defaults: Readonly<TermColors>): TermColors {
   const out: TermColors = {}
   for (const [name, value] of Object.entries(defaults)) {
@@ -378,9 +379,22 @@ export const kittyAutoFileOf = (scheme: 'dark' | 'light' | 'no-preference') => `
 // first, then the file) when one applies, else kitty.conf's with its
 // includes, else kitty's default.
 export function kittyBackgroundOf(conf: KittyEntries, auto: { file: string; entries: KittyEntries } | null): { bg: string; detail: string } {
-  if (auto) return { bg: kittyValueOf(auto.entries, 'background') || KITTY_DEFAULT_BG, detail: `${auto.file} background` }
-  const own = kittyValueOf(conf, 'background')
+  if (auto) return { bg: kittyColorOf(kittyValueOf(auto.entries, 'background')) || KITTY_DEFAULT_BG, detail: `${auto.file} background` }
+  const own = kittyColorOf(kittyValueOf(conf, 'background'))
   return { bg: own || KITTY_DEFAULT_BG, detail: own ? 'config background' : 'default background' }
+}
+
+// A colour as kitty reads it (parse_color in its colors.c), as `#rrggbb`:
+// #rgb, #rrggbb and longer, rgb:r/g/b, or an X11 name, and a comment after
+// it. A form that is not read here (oklch, lab, rgbi) comes back as it is.
+export function kittyColorOf(value: string): string {
+  const text = value.trim().toLowerCase()
+  const spec = text.startsWith('#') ? text.split(' ')[0]! : text.split('#')[0]!.trim()
+  const m = /^(?:#(?:[0-9a-f]{3}){1,4}|rgb:([0-9a-f]+)\/([0-9a-f]+)\/([0-9a-f]+))$/.exec(spec)
+  if (!m) return x11ColorOf(spec) || (spec === 'debianred' ? '#d70751' : value)
+  const n = (spec.length - 1) / 3
+  const parts = m[1] ? m.slice(1) : [0, 1, 2].map(i => spec.slice(1 + i * n, 1 + (i + 1) * n))
+  return `#${parts.map(p => (p!.length === 1 ? p! + p! : p!.slice(0, 2))).join('')}`
 }
 
 // kitty's default colours (its options/definition.py).
@@ -389,7 +403,7 @@ const KITTY_COLORS = defaultsOf('#dddddd', KITTY_DEFAULT_BG, '000000 cc0403 19cb
 export function kittyColorsOf(conf: KittyEntries, auto: { entries: KittyEntries } | null): TermColors {
   const entries = auto?.entries ?? conf
   const keys = new Map(Array.from({ length: 16 }, (_, n) => [ansiName(n), `color${n}`]))
-  return colorsOf(name => kittyValueOf(entries, keys.get(name) ?? name), KITTY_COLORS)
+  return colorsOf(name => kittyColorOf(kittyValueOf(entries, keys.get(name) ?? name)), KITTY_COLORS)
 }
 
 // Rio's background when neither its config nor a theme sets one.

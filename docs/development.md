@@ -103,6 +103,7 @@ Picture select lines start with `select:`:
 | `targets.ts` | Click targets on a page |
 | `terminal.ts` | What the terminal can draw |
 | `terminals.ts` | Each terminal's config: background, colours and font |
+| `x11.ts` | The X11 colour names that kitty knows |
 | `themes.ts` | Themes and `/iui theme` |
 | `typst.ts` | Finding Typst, measuring fonts, compiling, the Typst root |
 | `updates.ts` | The daily check for a new version |

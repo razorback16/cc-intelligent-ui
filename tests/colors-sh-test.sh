@@ -66,6 +66,22 @@ doc table '| Head | B |\n|---|---|\n| cell | 2 |'
 draw table table claude-code dark "$bold"
 has table '#c4c4c4'
 hasnt table '#fafafb'
+# So do the table's borders.
+hasnt table '#888888 #ffffff'
+draw table-light table claude-code light
+has table-light '#000000'
+hasnt table-light '#8a8a8a'
+# The words of a language as Claude Code draws them, each with only the text's colour beside it.
+code_is() { doc one "\`\`\`$1\n$2\n\`\`\`"; draw one one claude-code "$3" "$term"; has one "$4"; hasnt one "$5"; }
+code_is js 'parseInt(a)' dark '#00aaa6' '#aaaa03 #5555fc'
+code_is js 'a.go(b)' dark '#aaaa03' '#00aaa6'
+code_is js 'new Map()' light '#0000a4' '#00aaa6'
+code_is rust 'let a = b' dark '#5555fc' '#00aaa6'
+code_is rust 'let a = b' light '#0000a4' '#00aaa6'
+code_is python 'np.zeros(a)' dark '#c4c4c4' '#aaaa03'
+code_is python 'len(a)' dark '#00aaa6' '#aaaa03'
+code_is bash 'npm test' dark '#c4c4c4' '#aaaa03'
+code_is ts 'type User = string' dark '#5555fc #00aaa6' '#aaaa03'
 # A colour that is not known keeps the theme's.
 draw some code claude-code dark '{"foreground":"#c4c4c4"}'
 has some '#c4c4c4 #3b8eea #cd3131'

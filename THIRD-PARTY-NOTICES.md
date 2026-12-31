@@ -28,6 +28,10 @@ The colours, sizes and spacing of the `vscode` and `vscode-modern` themes come f
 
 The `:name:` emoji names are those of GitHub (`https://api.github.com/emojis`), from [gemoji](https://github.com/github/gemoji). MIT, Copyright (c) 2019 GitHub, Inc. No images are included.
 
+## X11 colour names (`hooks/lib/x11.ts`)
+
+The colour names and their values come from `rgb.txt` of [X.Org's rgb](https://gitlab.freedesktop.org/xorg/app/rgb). MIT-style licence (its `COPYING` file): Copyright 1985, 1989, 1998 The Open Group; Copyright (c) 1994, 2008, Oracle and/or its affiliates.
+
 ## show-your-work
 
 The one-line Perl command that reads the terminal's cell size in pixels (`CELL_SH` in `hooks/lib/host.ts`) comes from [show-your-work](https://github.com/iamumeransari/claude-show-your-work). MIT, Copyright (c) 2026 Umer Ansari.
