@@ -120,7 +120,7 @@
 // (theme.typ reads themes/<name>/theme.json, merged over themes/vscode).
 // Theme keys named *-px are CSS px of VS Code's preview (14px body) at our
 // 11pt body; *-em are em of the element's own text.
-#import "theme.typ": T, C, syntax, at-level
+#import "theme.typ": T, C, syntax, at-level, term-hex
 #let px = 11pt / 14
 // The font lists live in fonts.typ, which render/measure.typ reads too.
 #import "fonts.typ": sans, mono-base, line-ink
@@ -367,7 +367,10 @@
 #set strike(stroke: 0.06em)
 // ==highlight== and <mark>: faint, so light text on it can be read (Typst's
 // own yellow is too bright on a dark terminal).
-#set highlight(fill: C.at("highlight", default: C.yellow.transparentize(70%)))
+// Mixed with the background, not translucent: iTerm2 draws translucent
+// pixels stronger than Ghostty does.
+#let page-bg = { let hex = term-hex("background"); if hex != none { rgb(hex) } else { C.bg } }
+#set highlight(fill: C.at("highlight", default: color.mix((C.yellow, 30%), (page-bg, 70%), space: rgb)))
 // A fixed size: the one a font names can be too small to read (Helvetica Neue).
 #set super(typographic: false, ..if on-grid { (size: 0.6em, baseline: -0.27em) } else { (size: 0.65em, baseline: -0.4em) })
 #set sub(typographic: false, size: 0.65em, baseline: 0.15em)
