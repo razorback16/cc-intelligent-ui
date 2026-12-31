@@ -75,5 +75,16 @@ draw vs-plain code vscode dark
 draw vs-term code vscode dark "$term"
 if cmp -s "$tmp/vs-plain.svg" "$tmp/vs-term.svg"; then ok; else bad "the vscode theme changes with term-colors"; fi
 
+# ==highlight==: the theme's yellow at 30%, or its own `highlight`.
+doc mark 'a ==marked== word'
+draw mark-default mark claude-code dark
+has mark-default '#ca8a044c'
+hasnt mark-default '#fffd11a1'
+mkdir "$tmp/own"
+echo '{"dark": {"highlight": "#123456"}}' > "$tmp/own/theme.json"
+typst compile --root / --package-path "$here/render/packages" --format svg --input theme=dark --input width=420 --input theme-dir="$tmp/own" \
+  --input doc="$tmp/mark.json" "$here/render/md.typ" "$tmp/own.svg" 2> "$tmp/err" || bad "mark-own: $(head -6 "$tmp/err")"
+if grep -q 'fill="#123456"' "$tmp/own.svg"; then ok; else bad "mark-own: no #123456"; fi
+
 echo "colors-sh-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

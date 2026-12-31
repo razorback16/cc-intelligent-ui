@@ -365,6 +365,9 @@
 // In a fake bold region, the stroke takes the link's colour too.
 #show link: it => if not faux-bold { it } else { context if text.stroke == none { it } else { text(stroke: faux-stroke + C.link, it) } }
 #set strike(stroke: 0.06em)
+// ==highlight== and <mark>: faint, so light text on it can be read (Typst's
+// own yellow is too bright on a dark terminal).
+#set highlight(fill: C.at("highlight", default: C.yellow.transparentize(70%)))
 // A fixed size: the one a font names can be too small to read (Helvetica Neue).
 #set super(typographic: false, ..if on-grid { (size: 0.6em, baseline: -0.27em) } else { (size: 0.65em, baseline: -0.4em) })
 #set sub(typographic: false, size: 0.65em, baseline: 0.15em)
