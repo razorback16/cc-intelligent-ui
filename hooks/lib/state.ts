@@ -4,7 +4,7 @@ import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { IuiTheme } from '../../types'
-import type { ThemeInfo } from './themes'
+import type { ThemeInfo, ThemeSelection } from './themes'
 import type { HostMode, Osc11Kept, ThemeSetting } from './mode'
 import type { PlanVerdict } from './plan'
 import type { Drawn } from './copy'
@@ -110,7 +110,7 @@ export type Job = {
 // The active theme: its name, folder, and the mtimes of its files and the
 // base theme's, which are part of every key.
 // `terminal`: it takes colours of the terminal (theme.json's `terminal`).
-export type Look = { name: string; dir: string; stamp: string; terminal?: boolean }
+export type Look = { name: string; dir: string; stamp: string; selection?: ThemeSelection; terminal?: boolean }
 
 // Module state: lost on a hot reload, which is fine. The PNGs stay on disk
 // with a pages.json beside them, so a key compiled before is read back.

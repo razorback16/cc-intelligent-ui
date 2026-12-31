@@ -144,7 +144,7 @@ async function showPage($: EngineInterface, id: string, i: number, page: DrawnPa
   let isWhole = true
   if (rows.length) {
     const d = drawnAnswers.get(id)
-    const got = await needFrames($, page, selectColor(S.theme), { id, index: i, seq: d?.seq ?? 0 })
+    const got = await needFrames($, page, selectColor(S.theme, S.look?.selection), { id, index: i, seq: d?.seq ?? 0 })
     if (!got.frames) {
       blits.shown.set(k, sig)
       return false
@@ -189,7 +189,7 @@ async function showPage($: EngineInterface, id: string, i: number, page: DrawnPa
 // a drawing's pages and rows (or none). True when a page is to be shown
 // again (showPage).
 export async function showSelection($: EngineInterface, selected: { id: string; pages: readonly DrawnPage[]; rows: readonly (readonly SelRow[])[] } | null): Promise<boolean> {
-  const color = selectColor(S.theme)
+  const color = selectColor(S.theme, S.look?.selection)
   holdPages(selected ? selected.pages.filter((_, i) => selected.rows[i]?.length).map(page => keyOf(page, color)) : [])
   const want = new Map<string, { id: string; i: number; page: DrawnPage; rows: readonly SelRow[] }>()
   if (selected) selected.pages.forEach((page, i) => want.set(`${selected.id}#${i}`, { id: selected.id, i, page, rows: selected.rows[i] ?? [] }))

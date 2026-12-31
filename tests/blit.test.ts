@@ -203,6 +203,8 @@ const COLOR = rgbOf('#264f78')
 test('the selection colour is VS Code\'s of the mode', () => {
   expect(selectColor('dark')).toBe('#264f78')
   expect(selectColor('light')).toBe('#add6ff')
+  expect(selectColor('dark', { dark: '#335577' })).toBe('#335577')
+  expect(selectColor('light', { dark: '#335577' })).toBe('#add6ff')
   expect(rgbOf('#264f78')).toEqual([0x26, 0x4f, 0x78])
 })
 

@@ -5,12 +5,13 @@
 import type { IuiTheme } from '../../types'
 import { chunk, concat, decodeSteps, headOf, pixelPiece, pixelsOf, tailOf, type Piece, type Rgba } from './png'
 import type { SelRow } from './select'
+import type { ThemeSelection } from './themes'
 import { reverseBands } from './flip'
 
 export type Rgb = readonly [number, number, number]
 
-// VS Code's selection colour of the mode.
-export const selectColor = (mode: IuiTheme) => (mode === 'light' ? '#add6ff' : '#264f78')
+// The theme's selection colour of the mode, else VS Code's.
+export const selectColor = (mode: IuiTheme, own?: ThemeSelection) => own?.[mode] ?? (mode === 'light' ? '#add6ff' : '#264f78')
 export const rgbOf = (hex: string): Rgb => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as unknown as Rgb
 
 // The pixel edges of `cells` cells over `px` pixels: cell i is pixels

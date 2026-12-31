@@ -341,7 +341,7 @@ function noteCopy($: EngineInterface, id: string, note: () => void) {
 // pages on screen to the cache (lib/pagecache.ts), the others out of it.
 function queueSelect($: EngineInterface, id: string) {
   const d = drawnAnswers.get(id)
-  if (d && S.select && S.isFullscreen !== false && !picked.isBroken && blits.sites.has(id)) notePages($, d, selectColor(S.theme))
+  if (d && S.select && S.isFullscreen !== false && !picked.isBroken && blits.sites.has(id)) notePages($, d, selectColor(S.theme, S.look?.selection))
 }
 
 type CopyRead = { text: string; segments: Segment[]; picks: Pick[]; runs: number; resolved: number }
@@ -691,7 +691,7 @@ function onSelect($: EngineInterface, post: SelectPost, surface: RenderSurface) 
     hovered.at = null
     hovered.lit = null
     if (d && page && S.env) {
-      void needFrames($, page, selectColor(S.theme), { id: d.id, index: post.page, seq: d.seq }).catch(() => undefined)
+      void needFrames($, page, selectColor(S.theme, S.look?.selection), { id: d.id, index: post.page, seq: d.seq }).catch(() => undefined)
       void wordsOf($, d, post.page).catch(() => undefined)
     }
   }

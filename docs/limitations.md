@@ -11,7 +11,7 @@
 - **Clearing a selection.** A single click on normal text and Escape do not clear a picture selection, because Claude Code does not tell the mod about them. A click in an answer, a key in the prompt, a new selection, your next prompt or `/iui off` does.
 - **A Claude Code selection stays on screen** when you then drag over an answer. Click normal text or push a key first.
 - **Short waits.** The mod reads the words of a page in the background. If you release the button before they are ready, the copy takes up to 0.5 s (2–3 s for a large Typst drawing). Wait for the "copied N chars" toast before you paste. On a page that is not ready, the highlight also comes a moment after the press.
-- **The highlight** needs `perl`. Without it, select and copy still work, with no highlight. The colour is VS Code's, not your theme's. A page over 4 MiB has no highlight. If the terminal draws a page with a different aspect than its cells, the highlight can be off by part of a cell. After Claude Code redraws a page, the highlight comes back only when the selection changes. Ready pages use up to 128 MB of memory.
+- **The highlight** needs `perl`. Without it, select and copy still work, with no highlight. The colour is VS Code's, or your theme's `selection` when it has one. It does not follow the terminal's own selection colour. A page over 4 MiB has no highlight. If the terminal draws a page with a different aspect than its cells, the highlight can be off by part of a cell. After Claude Code redraws a page, the highlight comes back only when the selection changes. Ready pages use up to 128 MB of memory.
 - **Copy on release.** The copy happens when you release the button, even if `copyOnSelect` is off in `/config`.
 
 ## Picture cells and `/iui grab`

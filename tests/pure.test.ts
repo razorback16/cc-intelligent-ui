@@ -635,6 +635,11 @@ test('a theme folder is usable only with a theme.json object', () => {
   expect('reason' in themeEntry('a b', '/u/a b', true, '{}')).toBe(true)
 })
 
+test('a theme\'s selection colour is per mode; a value that is not a colour is left out', () => {
+  expect(themeEntry('a', '/u/a', true, '{"dark":{"selection":"#357"},"light":{"selection":"blue"}}')).toMatchObject({ selection: { dark: '#335577' } })
+  expect('selection' in themeEntry('a', '/u/a', true, '{"dark":null}')).toBe(false)
+})
+
 test('a user theme replaces the built-in one of its name; a broken one is only reported', () => {
   const found = [
     themeEntry('nord', '/home/.claude/cc-intelligent-ui/themes/nord', true, '{"description":"mine"}'),
